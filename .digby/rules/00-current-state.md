@@ -1,5 +1,20 @@
 # Current state (always injected)
 
+This file is injected into EVERY run's system prompt (all `.digby/rules/*.md`
+files are — up to 6 files, 6,000 chars each). AGENTS.md is injected only up to
+its first 8,000 characters, so anything the agent MUST see every run belongs
+here, not deep in AGENTS.md.
+
+Keep here (short, current, pruned — THIS FILE ONLY: replace superseded entries,
+never append forever; results logs and trackers under results/ are the opposite —
+append-only on main, archived under results/archive/, never truncated):
+- The project's CURRENT phase/goals and active constraints.
+- The CURRENT work queue, next step and of-record numbers for scheduled lanes —
+  this file is the cross-run state channel (injected every run).
+- Standing directives for scheduled/monitor lanes (reference this file from the
+  schedule prompt instead of rewriting the prompt).
+- "Do not touch" areas and pointers to deeper docs.
+
 ## Twin Studio — current phase
 
 **Growth pack landed 2026-12-04 (session 89d4ddc4).** The app now self-markets:
