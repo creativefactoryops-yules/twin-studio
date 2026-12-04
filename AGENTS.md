@@ -10,8 +10,8 @@
 
 ## Overview
 
-A new project scaffolded in Digby Code. **Stack: to be decided** — fill in the one-line "what/why", the Stack, and the Commands below once the shape is chosen.
-Stack: **to be decided**  <!-- language + framework with versions -->
+A single-file static app plus a Vercel serverless function: Yules's AI twin, for pics, try-ons, and fun (non-explicit only). Self-markets through the `growth/` pack.
+Stack: **vanilla JS (no CDN deps) · one zero-dependency Node Vercel function · stdlib-only Python 3 growth pack**
 
 ## Environment
 
@@ -23,15 +23,14 @@ Stack: **to be decided**  <!-- language + framework with versions -->
 
 ## Commands
 
-No manifest yet — fill these in (and keep them current) as soon as the stack exists.
+Static single-file app (`index.html`, vanilla JS, no CDN deps) + one Vercel serverless function (`api/cf-img2img.js`) + a stdlib-only Python growth pack (`growth/`).
 
 ```
-Install:   <e.g. npm install / uv sync / cargo fetch>
-Dev/run:   <e.g. npm run dev>
-Typecheck: <e.g. npx tsc --noEmit>
-Lint:      <e.g. npm run lint>
-Test:      <e.g. npm test>
-Build:     <e.g. npm run build>
+Dev:       python3 -m http.server 4173        (then open index.html)
+Typecheck: node growth/check_app.mjs          (inline JS parse + id cross-check)
+Test:      python3 growth/copper_mkt.py selftest
+Lint:      none (no linter configured)
+Build:     none (static; Vercel deploys on push to main)
 ```
 
 Never assume a library is installed — `grep` the manifest or a neighbouring import first.

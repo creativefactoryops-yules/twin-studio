@@ -10,6 +10,7 @@ Single-file static app (`index.html`, vanilla JS, no CDN deps) + one Vercel serv
 2. Pick an engine: **Cloudflare** (default) or **Gemini** (backup).
 3. Pick an outfit, scene, shot, hair, expression (defaults follow your keeper formula: neutral, mouth closed). The "how much changes" slider (Cloudflare only) controls how far the picture moves from your photo — 0.4 keeps your face, 0.85 changes more.
 4. Generate. Download the ones you like — images are not saved anywhere.
+5. **Share** the good ones — the share sheet carries your invite link, and shared pics get a small studio mark (toggle under the result). Your link + the crew bots live in the "grow the crew" section.
 
 ## Engines
 
@@ -27,3 +28,12 @@ Single-file static app (`index.html`, vanilla JS, no CDN deps) + one Vercel serv
 ## Deploy
 
 Vercel project `yules-twin-studio`, production domain https://yules-twin-studio.vercel.app. Deploys from `main` on push. The `api/` folder is picked up as serverless functions automatically.
+
+## Growth pack — the bots market themselves
+
+`growth/` holds the self-marketing layer for the Copper Army (the Telegram bots) plus the app-side growth loop already in `index.html`:
+
+- **app side (live on merge):** share button with caption + invite link, corner mark on shared pics, `?ref=` codes, crew chips, a channel button that appears once `CHANNEL_URL` is set in `index.html`.
+- **phone side (paste onto Termux):** `copper-mkt-setup.sh` patches every python-telegram-bot v20 bot with `/crew /invite /team /ranks /share` and a shared referral db (one team, every bot counts your invites); `python3 ~/copper/copper_mkt.py polish` markets the bots inside Telegram's directory; `copper-mkt-post.sh` posts nightly pics to the channel.
+
+Full setup, one-time steps and honest limits: `growth/README.md`.

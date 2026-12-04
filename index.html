@@ -107,8 +107,35 @@
   <div id="resultWrap"><p style="color:var(--dim)">nothing generated yet.</p></div>
   <div class="row">
     <button id="dlBtn" style="display:none">download this pic</button>
+    <button class="ghost" id="shareBtn" style="display:none">share this pic</button>
   </div>
+  <div class="chips" id="wmRow" style="display:none">
+    <span class="chip sel" id="wmChip">shared pics carry the studio mark</span>
+  </div>
+  <p class="hint" id="wmHint" style="display:none">the mark is a small "❯ y_ twin studio" signature in the corner of shared pics. your downloads stay clean.</p>
   <div class="hist" id="hist"></div>
+</section>
+
+<section>
+  <h2>grow the crew</h2>
+  <p class="hint">the app and the bots recruit as one team. your link rides along in every shared caption — paste it anywhere.</p>
+  <div class="row">
+    <div style="flex:1 1 320px">
+      <label for="refLink">your invite link</label>
+      <input type="text" id="refLink" readonly>
+      <button class="ghost" id="copyLinkBtn">copy my link</button>
+      <button class="ghost" id="shareLinkBtn">send to a friend</button>
+      <div class="status" id="growStatus">everyone who makes a twin through your link starts with your code.</div>
+    </div>
+    <div style="flex:1 1 220px" id="channelBox" hidden>
+      <label>daily looks</label>
+      <button class="ghost" id="channelBtn">join the channel</button>
+      <p class="hint" style="margin-top:8px">fresh twins and try-ons, posted by the crew.</p>
+    </div>
+  </div>
+  <div class="group"><b>the crew</b> — every bot counts your invites</div>
+  <div class="chips" id="crewChips"></div>
+  <p class="hint" id="broughtBy" style="display:none"></p>
 </section>
 
 </main>
@@ -116,7 +143,7 @@
   <p><b>honest limits.</b> The Gemini engine uses Google's gemini-2.5-flash-image model with the key you paste in. That model answers 429 / quota for free keys — two keys tested, both limit 0 — so Gemini is the backup, not the main engine.</p>
   <p><b>cloudflare engine.</b> Free tier, about 200 pics a day. The model (SDXL) is scheduled for retirement on Nov 20, 2026 — it works until then, and the model gets swapped when it goes. Your Cloudflare token lives in Vercel, never in this page.</p>
   <p><b>likeness.</b> This is your twin, for you. It keeps your face from your reference photo and changes only the outfit, scene, and framing. It does not store your photo anywhere but your own browser.</p>
-  <p>twin studio v1 · <span style="color:var(--copper)">❯ y_</span> · built for yules</p>
+  <p>twin studio v1.1 · <span style="color:var(--copper)">❯ y_</span> · built for yules · share a pic, grow the crew</p>
 </footer>
 
 <script>
@@ -126,19 +153,27 @@ var LS_KEY = "twin_gemini_key";
 var LS_PREFS = "twin_prefs";
 var IMAGE_MODEL = "gemini-2.5-flash-image";
 
+// ---- grow the crew ---- one-line config: set to "https://t.me/yourchannel"
+// and the channel button appears. the crew chips are the bots themselves.
+var CHANNEL_URL = "";
+var CREW_LINKS = [["Exec","Execyulesbot"],["Dopey","Callmedopey_bot"],["Stheno","Stheno_witchbot"],["Honey","Honey_dripbot"],["BiaBlush","Bia_blush_bot"],["Whisper","Whisper_dollbot"]];
+var APP_URL = (location.protocol === "https:" || location.protocol === "http:") ? location.origin : "https://yules-twin-studio.vercel.app";
+var STAMP_URL = "yules-twin-studio.vercel.app";
+var LS_REF = "twin_ref_code";
+
 var OUTFITS = ["Black turtleneck and jeans","Copper jacket","Moss-green oversized sweater","Leather jacket","Summer dress","Blazer","Hoodie","Upholstery-shop workwear apron","Witchy black dress","Custom..."];
 var SCENES = ["Plain light-grey studio","Garden","Library reading nook","Toronto street","Café","Forest","Workshop","Custom..."];
 var SHOTS = ["Head-and-shoulders portrait","Half-body","Full-body","Close-up face"];
 var HAIRS = ["Long split-dye, half light purple half mint teal","Long green and purple","Dark purple, long","Short platinum blonde","Natural dark, long"];
 var EXPRS = ["Neutral, mouth closed","Slight smile","Serious","Laughing"];
 
-var state = { photoB64: null, photoMime: "image/jpeg", key: "", engine: "cloudflare", strength: 0.65, outfit: OUTFITS[0], scene: SCENES[0], shot: SHOTS[0], hair: HAIRS[0], expr: EXPRS[0], current: null, currentMime: "image/png", history: [] };
+var state = { photoB64: null, photoMime: "image/jpeg", key: "", engine: "cloudflare", strength: 0.65, outfit: OUTFITS[0], scene: SCENES[0], shot: SHOTS[0], hair: HAIRS[0], expr: EXPRS[0], current: null, currentMime: "image/png", history: [], wm: true };
 
 function $(id){ return document.getElementById(id); }
 function setStatus(el, msg, kind){ el.textContent = msg; el.className = "status" + (kind ? " " + kind : ""); }
 
 function savePrefs(){
-  try{ localStorage.setItem(LS_PREFS, JSON.stringify({engine: state.engine, strength: state.strength, outfit: state.outfit, scene: state.scene, shot: state.shot, hair: state.hair, expr: state.expr})); }catch(e){}
+  try{ localStorage.setItem(LS_PREFS, JSON.stringify({engine: state.engine, strength: state.strength, outfit: state.outfit, scene: state.scene, shot: state.shot, hair: state.hair, expr: state.expr, wm: state.wm})); }catch(e){}
 }
 function loadPrefs(){
   try{
@@ -147,6 +182,7 @@ function loadPrefs(){
       state.engine = (p.engine === "gemini" || p.engine === "cloudflare") ? p.engine : "cloudflare";
       state.strength = (typeof p.strength === "number") ? p.strength : 0.65;
       state.outfit = p.outfit || state.outfit; state.scene = p.scene || state.scene; state.shot = p.shot || state.shot; state.hair = p.hair || state.hair; state.expr = p.expr || state.expr;
+      state.wm = (p.wm === false) ? false : true;
     }
   }catch(e){}
 }
@@ -371,6 +407,9 @@ function showResult(src, mime, prompt){
   img.src = src; img.alt = "your twin — " + prompt;
   wrap.appendChild(img);
   $("dlBtn").style.display = "";
+  $("shareBtn").style.display = "";
+  $("wmRow").style.display = "";
+  $("wmHint").style.display = "";
   state.history.unshift({src: src, prompt: prompt});
   if(state.history.length > 12){ state.history.length = 12; }
   renderHist();
@@ -381,7 +420,7 @@ function renderHist(){
     var im = document.createElement("img");
     im.src = item.src; im.alt = "generation " + (idx + 1);
     if(state.current === item.src){ im.className = "sel"; }
-    im.onclick = function(){ state.current = item.src; state.currentMime = "image/png"; var wrap = $("resultWrap"); wrap.innerHTML = ""; var big = document.createElement("img"); big.src = item.src; big.alt = "your twin"; wrap.appendChild(big); $("dlBtn").style.display = ""; renderHist(); };
+    im.onclick = function(){ state.current = item.src; state.currentMime = "image/png"; var wrap = $("resultWrap"); wrap.innerHTML = ""; var big = document.createElement("img"); big.src = item.src; big.alt = "your twin"; wrap.appendChild(big); $("dlBtn").style.display = ""; $("shareBtn").style.display = ""; renderHist(); };
     h.appendChild(im);
   });
 }
@@ -394,6 +433,150 @@ $("dlBtn").onclick = function(){
   a.href = state.current;
   document.body.appendChild(a); a.click(); a.remove();
 };
+
+// ---- grow the crew: referral code, watermark, share, channel, crew chips ----
+function myRefCode(){
+  var c = "";
+  try{ c = localStorage.getItem(LS_REF) || ""; }catch(e){}
+  if(!/^[A-Za-z0-9]{4,12}$/.test(c)){
+    var a = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    c = "";
+    for(var i = 0; i < 7; i++){ c += a[Math.floor(Math.random() * a.length)]; }
+    try{ localStorage.setItem(LS_REF, c); }catch(e){}
+  }
+  return c;
+}
+function appLink(){ return APP_URL + "?ref=" + myRefCode(); }
+function shareCaption(){
+  var s = "my AI twin — made in twin studio: " + appLink();
+  if(CHANNEL_URL){ s += "\nmore looks: " + CHANNEL_URL; }
+  return s;
+}
+function roundRect(ctx, x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+async function sharedDataURL(){
+  // the pic that leaves the browser: original, or corner-stamped when the mark is on
+  var src = state.current;
+  if(!state.wm || !src){ return src; }
+  var img = await new Promise(function(resolve, reject){
+    var i = new Image();
+    i.onload = function(){ resolve(i); };
+    i.onerror = function(){ reject(new Error("could not load the pic for stamping")); };
+    i.src = src;
+  });
+  var cv = document.createElement("canvas");
+  cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  var ctx = cv.getContext("2d");
+  ctx.drawImage(img, 0, 0);
+  var s = Math.max(1, Math.round(cv.width / 900));
+  var mono = "ui-monospace,Menlo,Consolas,monospace";
+  var t1 = "❯ y_ twin studio";
+  var t2 = STAMP_URL;
+  ctx.font = "700 " + (11 * s) + "px " + mono;
+  var w1 = ctx.measureText(t1).width;
+  ctx.font = (10 * s) + "px " + mono;
+  var w2 = ctx.measureText(t2).width;
+  var pad = 8 * s, gap = 3 * s;
+  var bw = Math.max(w1, w2) + pad * 2;
+  var bh = (21 + gap) * s + pad * 1.4;
+  var x = cv.width - bw - 10 * s, y = cv.height - bh - 10 * s;
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  roundRect(ctx, x, y, bw, bh, 6 * s); ctx.fill();
+  ctx.textAlign = "left"; ctx.textBaseline = "top";
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  ctx.font = "700 " + (11 * s) + "px " + mono;
+  ctx.fillText(t1, x + pad, y + pad * 0.7);
+  ctx.fillStyle = "rgba(214,255,220,0.85)";
+  ctx.font = (10 * s) + "px " + mono;
+  ctx.fillText(t2, x + pad, y + pad * 0.7 + (11 + gap) * s);
+  return cv.toDataURL("image/png");
+}
+async function shareCurrent(){
+  if(!state.current){ return; }
+  setStatus($("growStatus"), "preparing the pic...", "");
+  var url = await sharedDataURL();
+  var blob = await (await fetch(url)).blob();
+  var file = new File([blob], "my-twin.png", {type: blob.type || "image/png"});
+  var caption = shareCaption();
+  if(navigator.canShare && navigator.canShare({files: [file]})){
+    try{
+      await navigator.share({files: [file], text: caption});
+      setStatus($("growStatus"), "shared — your link rode along in the caption.", "good");
+      return;
+    }catch(e){
+      if(e && e.name === "AbortError"){ return; }  // closed the sheet, not a failure
+    }
+  }
+  // no share sheet (or it failed): download the pic + copy the caption
+  var a = document.createElement("a");
+  a.download = "my-twin.png"; a.href = url;
+  document.body.appendChild(a); a.click(); a.remove();
+  try{
+    await navigator.clipboard.writeText(caption);
+    setStatus($("growStatus"), "no share sheet here — the pic downloaded and the caption is copied. post both.", "good");
+  }catch(e){
+    setStatus($("growStatus"), "no share sheet here — the pic downloaded. caption to paste:\n" + caption, "");
+  }
+}
+
+(function growInit(){
+  // your link
+  $("refLink").value = appLink();
+  // the mark toggle
+  $("wmChip").className = "chip" + (state.wm ? " sel" : "");
+  $("wmChip").onclick = function(){
+    state.wm = !state.wm;
+    $("wmChip").className = "chip" + (state.wm ? " sel" : "");
+    savePrefs();
+  };
+  $("shareBtn").onclick = async function(){
+    try{ await shareCurrent(); }
+    catch(e){ setStatus($("growStatus"), "share failed: " + e.message, "bad"); }
+  };
+  $("copyLinkBtn").onclick = async function(){
+    try{ await navigator.clipboard.writeText(appLink()); setStatus($("growStatus"), "link copied — paste it anywhere.", "good"); }
+    catch(e){ setStatus($("growStatus"), "copy failed — here it is:\n" + appLink(), ""); }
+  };
+  $("shareLinkBtn").onclick = async function(){
+    var cap = shareCaption();
+    if(navigator.share){
+      try{ await navigator.share({text: cap}); return; }catch(e){ if(e && e.name === "AbortError"){ return; } }
+    }
+    try{ await navigator.clipboard.writeText(cap); setStatus($("growStatus"), "caption copied — paste it into any chat.", "good"); }
+    catch(e){ setStatus($("growStatus"), "copy failed — here it is:\n" + cap, ""); }
+  };
+  // the channel button appears the moment CHANNEL_URL is set
+  if(CHANNEL_URL){
+    $("channelBox").hidden = false;
+    $("channelBtn").onclick = function(){ window.open(CHANNEL_URL, "_blank"); };
+  }
+  // the crew — every chip opens a bot, every bot counts your invites
+  CREW_LINKS.forEach(function(b){
+    var c = document.createElement("span");
+    c.className = "chip";
+    c.textContent = b[0];
+    c.title = "@" + b[1];
+    c.onclick = function(){ window.open("https://t.me/" + b[1], "_blank"); };
+    $("crewChips").appendChild(c);
+  });
+  // a friend brought you here: keep their code, say hello
+  var q = null;
+  try{ q = new URLSearchParams(location.search).get("ref"); }catch(e){}
+  if(!q && location.hash.indexOf("#ref=") === 0){ q = location.hash.slice(5); }
+  if(q && /^[A-Za-z0-9]{4,12}$/.test(q) && q !== myRefCode()){
+    try{ localStorage.setItem("twin_ref_brought_by", q); }catch(e){}
+    var el = $("broughtBy");
+    el.textContent = "brought by a friend — welcome. your own link is below when you are ready.";
+    el.style.display = "";
+  }
+})();
 
 // restore saved state
 (function init(){

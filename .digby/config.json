@@ -4,14 +4,14 @@
   "stack": null,
   "commands": {
     "install": null,
-    "dev": null,
+    "dev": "python3 -m http.server 4173",
     "build": null,
-    "test": null,
+    "test": "python3 growth/copper_mkt.py selftest",
     "testOne": null,
-    "typecheck": null,
+    "typecheck": "node growth/check_app.mjs",
     "lint": null
   },
-  "verify": [],
+  "verify": ["typecheck", "test"],
   "docsHash": "56954e584f6a3a071b098c04f52f589535d6c2fff6250035db7fcb48b6b6722a",
   "verified": false,
   "loop": {
