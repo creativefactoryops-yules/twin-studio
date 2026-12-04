@@ -1,0 +1,895 @@
+#!/usr/bin/env python3
+# copper_mkt — the Copper Army's team marketing layer.
+#
+# One module, every bot. It gives each bot:
+#   /crew    the team card — buttons to the channel, the app, and the sibling bots
+#   /invite  your personal referral link (works across the whole crew)
+#   /team    how many people you recruited, and who they are
+#   /ranks   the crew leaderboard
+#   /share   a ready-made caption + link to paste anywhere
+# plus a /start deep-link catcher (?start=<code>) that credits whoever
+# brought the new person in — no matter which team bot they landed on.
+#
+# Everything shares ONE sqlite db (~/.copper/growth.db), so the bots
+# recruit as a team: an invite link born in Honey counts even when the
+# friend shows up in Whisper.
+#
+# Stdlib only (sqlite3 + urllib). python-telegram-bot is imported lazily
+# inside attach(), so CLI modes (selftest / polish / card / post) work
+# with zero third-party packages.
+#
+# CLI:
+#   python3 copper_mkt.py selftest          run the offline test suite
+#   python3 copper_mkt.py card              print the team card
+#   python3 copper_mkt.py polish            market every bot in the Telegram
+#                                          directory (descriptions + commands)
+#   python3 copper_mkt.py post <folder>     post one unseen pic to the channel
+#   python3 copper_mkt.py stats             user + invite counts
+#
+# In a bot (python-telegram-bot v20+, async):
+#   import copper_mkt
+#   copper_mkt.attach(app)          # before app.run_polling()
+#
+import argparse
+import base64
+import json
+import os
+import random
+import re
+import sqlite3
+import sys
+import time
+import urllib.error
+import urllib.request
+
+# ---------------------------------------------------------------- config ----
+# The channel is the ONE thing this file cannot guess. Set it either here,
+# or in ~/.copper/mkt.json  {"channel": "@yourchannel"}  (written by
+# copper-mkt-setup.sh when you run it as:  CHANNEL=@yourchannel bash ...)
+CHANNEL = ""
+APP_URL = "https://yules-twin-studio.vercel.app"
+APP_NAME = "Twin Studio"
+OWNER_NOTE = "built for yules"
+
+# Bots that get a button on the team card. usernames verified alive
+# 2026-12-04; moneybot and Versus have dead tokens — add them back after
+# @BotFather reissues, and add Kleo / Shine once their @usernames are known.
+CREW = [
+    ("Exec", "Execyulesbot"),
+    ("Dopey", "Callmedopey_bot"),
+    ("Stheno", "Stheno_witchbot"),
+    ("Honey", "Honey_dripbot"),
+    ("BiaBlush", "Bia_blush_bot"),
+    ("Whisper", "Whisper_dollbot"),
+    # ("moneybot", "todo_after_botfather"),
+    # ("Versus", "todo_after_botfather"),
+]
+
+# Where each bot's token lives on the phone (mirrors the copper-crew list).
+# (label, directory under ~)
+TOKEN_DIRS = [
+    ("Exec", "assistant-bot"),
+    ("Dopey", "dopey-bot"),
+    ("moneybot", "moneybot"),
+    ("Stheno", "witch-bot"),
+    ("Honey", "honey"),
+    ("BiaBlush", "blushbot"),
+    ("Versus", "versus"),
+    ("Whisper", "whisper-bot/whisper-bot"),
+]
+
+STATE_DIR = os.path.expanduser("~/.copper")
+DB_PATH = os.environ.get("COPPER_GROWTH_DB", os.path.join(STATE_DIR, "growth.db"))
+LOG_PATH = os.environ.get("COPPER_GROWTH_LOG", os.path.join(STATE_DIR, "growth.log"))
+CONFIG_PATH = os.path.join(STATE_DIR, "mkt.json")
+
+TOKEN_RE = re.compile(r"\d{6,12}:[A-Za-z0-9_-]{30,40}")
+CODE_PREFIX = "y"          # referral codes look like  yK7x2Q
+MKT_COMMANDS = [           # (command, description) merged into every bot
+    ("crew", "meet the whole crew — one card, every bot"),
+    ("invite", "your invite link — friends land anywhere in the crew"),
+    ("team", "who you recruited"),
+    ("ranks", "crew leaderboard"),
+    ("share", "a caption + link to paste anywhere"),
+]
+
+# ---------------------------------------------------------------- config io --
+def _load_overrides():
+    """merge ~/.copper/mkt.json over the constants (channel, app_url)."""
+    global CHANNEL, APP_URL
+    try:
+        with open(CONFIG_PATH, "r", encoding="utf-8") as fh:
+            cfg = json.load(fh)
+        if isinstance(cfg.get("channel"), str):
+            CHANNEL = cfg["channel"].strip()
+        if isinstance(cfg.get("app_url"), str) and cfg["app_url"].strip().startswith("http"):
+            APP_URL = cfg["app_url"].strip()
+    except (OSError, ValueError):
+        pass
+
+
+_load_overrides()
+
+
+def channel_url():
+    """@name / t.me link / empty -> https://t.me/name or ''."""
+    c = (CHANNEL or "").strip()
+    if not c:
+        return ""
+    c = c.lstrip("@")
+    if c.startswith("http"):
+        return c
+    if c.startswith("t.me/"):
+        return "https://" + c
+    return "https://t.me/" + c
+
+
+def channel_name():
+    c = (CHANNEL or "").strip()
+    if c.startswith("http"):
+        return c.rstrip("/").rsplit("/", 1)[-1]
+    return c.lstrip("@")
+
+# ------------------------------------------------------------------ logging --
+def log(msg):
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(LOG_PATH, "a", encoding="utf-8") as fh:
+            fh.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg))
+    except OSError:
+        pass
+
+# ------------------------------------------------------------------- codes ---
+# ref code = "y" + base36(chat_id XOR 0x5A17). short, reversible, no PII
+# beyond an opaque string; decode re-encodes to validate.
+_MASK = 0x5A17
+
+
+def _b36(n):
+    alpha = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    if n == 0:
+        return "0"
+    out = ""
+    while n:
+        out = alpha[n % 36] + out
+        n //= 36
+    return out
+
+
+def _unb36(s):
+    return int(s, 36)
+
+
+def ref_encode(chat_id):
+    return CODE_PREFIX + _b36((int(chat_id) ^ _MASK) & 0xFFFFFFFFFF)
+
+
+def ref_decode(code):
+    """-> chat_id or None."""
+    try:
+        if not code or not code.startswith(CODE_PREFIX) or len(code) > 12:
+            return None
+        n = _unb36(code[1:].upper())
+        cid = (n ^ _MASK) & 0xFFFFFFFFFF
+        if ref_encode(cid).upper() != code.upper():
+            return None
+        return cid
+    except ValueError:
+        return None
+
+# ----------------------------------------------------------------- database --
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+  chat_id     INTEGER PRIMARY KEY,
+  name        TEXT DEFAULT '',
+  code        TEXT UNIQUE,
+  first_bot   TEXT DEFAULT '',
+  started     TEXT DEFAULT '',
+  recruited_by INTEGER,
+  ts          INTEGER
+);
+CREATE TABLE IF NOT EXISTS invites (
+  recruiter INTEGER, new_user INTEGER, bot TEXT, ts INTEGER,
+  PRIMARY KEY (recruiter, new_user)
+);
+CREATE TABLE IF NOT EXISTS posts (
+  path TEXT PRIMARY KEY, ts INTEGER
+);
+"""
+
+
+def db(path=None):
+    p = path or DB_PATH
+    os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+    con = sqlite3.connect(p, timeout=20)
+    con.execute("PRAGMA busy_timeout=20000")
+    con.executescript(_SCHEMA)
+    return con
+
+
+def ensure_user(con, chat_id, name="", bot=""):
+    """-> code, creating the row on first sight. marks the bot as started."""
+    cur = con.execute("SELECT code FROM users WHERE chat_id=?", (int(chat_id),))
+    row = cur.fetchone()
+    if row:
+        if bot:
+            started = con.execute(
+                "SELECT started FROM users WHERE chat_id=?", (int(chat_id),)
+            ).fetchone()[0] or ""
+            bots = [b for b in started.split(",") if b]
+            if bot not in bots:
+                bots.append(bot)
+                con.execute(
+                    "UPDATE users SET started=? WHERE chat_id=?",
+                    (",".join(bots), int(chat_id)),
+                )
+                con.commit()
+        return row[0]
+    code = ref_encode(chat_id)
+    # a freak collision: retry with a salted id until unique
+    for salt in range(1, 8):
+        try:
+            con.execute(
+                "INSERT INTO users(chat_id,name,code,first_bot,started,ts)"
+                " VALUES(?,?,?,?,?,?)",
+                (int(chat_id), (name or "")[:64], code, bot, bot, int(time.time())),
+            )
+            con.commit()
+            return code
+        except sqlite3.IntegrityError:
+            if _code_owner(con, code) == int(chat_id):
+                return code          # already ours — fine
+            code = ref_encode((int(chat_id) + salt * 7919) & 0xFFFFFFFFFF)
+    return code
+
+
+def _code_owner(con, code):
+    row = con.execute("SELECT chat_id FROM users WHERE code=?", (code,)).fetchone()
+    return row[0] if row else None
+
+
+def user_code(con, chat_id):
+    return ensure_user(con, chat_id, bot="")
+
+
+def record_invite(con, new_chat_id, new_name, code, bot=""):
+    """Credit the recruiter behind `code` for bringing new_chat_id in.
+
+    -> (recruiter_id, recruiter_name, counted?)  counted=False on
+    self-invite, unknown code or duplicate. The new user row is created
+    either way, so /team and /ranks stay honest.
+    """
+    new_id = int(new_chat_id)
+    was_new = con.execute(
+        "SELECT 1 FROM users WHERE chat_id=?", (new_id,)
+    ).fetchone() is None
+    ensure_user(con, new_id, new_name, bot)
+    recruiter = _code_owner(con, code) if code else None
+    if not was_new or recruiter is None or recruiter == new_id:
+        return (recruiter, "", False)
+    rname = con.execute(
+        "SELECT name FROM users WHERE chat_id=?", (recruiter,)
+    ).fetchone()
+    rname = (rname[0] if rname else "") or "a friend"
+    try:
+        con.execute(
+            "INSERT INTO invites(recruiter,new_user,bot,ts) VALUES(?,?,?,?)",
+            (recruiter, new_id, bot, int(time.time())),
+        )
+        con.execute(
+            "UPDATE users SET recruited_by=? WHERE chat_id=?", (recruiter, new_id)
+        )
+        con.commit()
+    except sqlite3.IntegrityError:
+        return (recruiter, rname, False)     # already counted
+    return (recruiter, rname, True)
+
+
+def team_stats(con, chat_id):
+    """-> (count, [(name, bot)]) for one recruiter."""
+    rows = con.execute(
+        "SELECT u.name, u.first_bot FROM invites i JOIN users u"
+        " ON u.chat_id = i.new_user WHERE i.recruiter=? ORDER BY i.ts",
+        (int(chat_id),),
+    ).fetchall()
+    return len(rows), [(r[0] or "someone", r[1] or "?") for r in rows]
+
+
+def leaderboard(con, n=10):
+    """-> [(chat_id, name, recruits)]"""
+    return con.execute(
+        "SELECT u.chat_id, u.name, COUNT(i.new_user) c FROM users u"
+        " JOIN invites i ON i.recruiter = u.chat_id"
+        " GROUP BY u.chat_id ORDER BY c DESC, u.ts LIMIT ?",
+        (n,),
+    ).fetchall()
+
+# -------------------------------------------------------------------- text ---
+def crew_line():
+    alive = ", ".join("@" + u for _, u in CREW)
+    return alive
+
+
+def team_card(current_bot=""):
+    """markdown text for /crew — the whole team on one card."""
+    here = [u for _, u in CREW if u and u != current_bot]
+    me = [u for _, u in CREW if u == current_bot]
+    lines = ["<b>the copper crew</b> — one team, every bot:"]
+    lines.append("")
+    for label, uname in CREW:
+        tag = " (this one)" if uname == current_bot else ""
+        if uname:
+            lines.append("• <b>%s</b> — @%s%s" % (label, uname, tag))
+    lines.append("")
+    lines.append("make your own AI twin in a minute — %s" % APP_URL)
+    if channel_url():
+        lines.append("daily looks on the channel — %s" % channel_url())
+    lines.append("")
+    lines.append("<b>recruit as a team:</b> /invite gives your link — a friend"
+                 " who lands on <i>any</i> bot through it still counts for you.")
+    return "\n".join(lines)
+
+
+def crew_buttons(current_bot=""):
+    """inline keyboard rows for /crew (python-telegram-bot objects)."""
+    try:
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup  # noqa
+    except Exception:
+        return None
+    rows = []
+    if channel_url():
+        rows.append([InlineKeyboardButton("join the channel", url=channel_url())])
+    rows.append([InlineKeyboardButton("make your twin", url=APP_URL)])
+    others = [u for _, u in CREW if u and u != current_bot]
+    pairs = [others[i:i + 2] for i in range(0, len(others), 2)]
+    for pair in pairs:
+        rows.append([InlineKeyboardButton("@" + u, url="https://t.me/" + u)
+                     for u in pair])
+    return InlineKeyboardMarkup(rows)
+
+
+def invite_link(con, chat_id, bot_username):
+    code = user_code(con, chat_id)
+    return "https://t.me/%s?start=%s" % (bot_username, code)
+
+
+def share_caption(con, chat_id):
+    code = user_code(con, chat_id)
+    link = "%s?ref=%s" % (APP_URL, code)
+    c = ["my AI twin — made in twin studio", link]
+    if channel_url():
+        c.append("more looks: %s" % channel_url())
+    return "\n".join(c)
+
+# ------------------------------------------------------------ telegram api ---
+def tg(token, method, **params):
+    """one raw Bot-API call. -> (ok, result_or_error)."""
+    url = "https://api.telegram.org/bot%s/%s" % (token, method)
+    data = json.dumps(params).encode()
+    req = urllib.request.Request(
+        url, data=data, headers={"Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = json.loads(resp.read().decode())
+            return body.get("ok", False), body.get("result", body)
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.loads(e.read().decode())
+            desc = (err.get("description") or "")[:200]
+        except Exception:
+            desc = "HTTP %d" % e.code
+        return False, desc
+    except Exception as e:                                   # noqa: BLE001
+        return False, "%s: %s" % (type(e).__name__, e)
+
+
+def tg_send_photo(token, chat_id, photo_path, caption=""):
+    """sendPhoto with a local file — hand-rolled multipart, stdlib only."""
+    url = "https://api.telegram.org/bot%s/sendPhoto" % token
+    b = "----coppermkt%d" % random.randint(1 << 30, 1 << 31)
+    with open(photo_path, "rb") as fh:
+        payload = fh.read()
+    mime = "image/jpeg"
+    if photo_path.lower().endswith(".png"):
+        mime = "image/png"
+    elif photo_path.lower().endswith(".webp"):
+        mime = "image/webp"
+    parts = []
+    for key, val in (
+        ("chat_id", str(chat_id)),
+        ("caption", caption),
+        ("parse_mode", "HTML"),
+    ):
+        if val:
+            parts.append(
+                ("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n"
+                 % (b, key, val)).encode()
+            )
+    parts.append(
+        ("--%s\r\nContent-Disposition: form-data; name=\"photo\";"
+         " filename=\"%s\"\r\nContent-Type: %s\r\n\r\n"
+         % (b, os.path.basename(photo_path), mime)).encode()
+    )
+    parts.append(payload)
+    parts.append(("\r\n--%s--\r\n" % b).encode())
+    body = b"".join(parts)
+    req = urllib.request.Request(
+        url, data=body, headers={"Content-Type": "multipart/form-data; boundary=%s" % b}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            out = json.loads(resp.read().decode())
+            return out.get("ok", False), out.get("result", out)
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.loads(e.read().decode())
+            return False, (err.get("description") or "HTTP %d" % e.code)[:200]
+        except Exception:
+            return False, "HTTP %d" % e.code
+    except Exception as e:                                   # noqa: BLE001
+        return False, "%s: %s" % (type(e).__name__, e)
+
+
+def find_token(rel_dir):
+    """read a bot token out of .env / token.txt in a bot dir (never echo)."""
+    d = os.path.normpath(os.path.join(os.path.expanduser("~"), rel_dir))
+    for fn in (".env", "token.txt"):
+        p = os.path.join(d, fn)
+        if os.path.isfile(p):
+            try:
+                with open(p, "rb") as fh:
+                    m = TOKEN_RE.search(fh.read())
+                if m:
+                    return m.group().decode()
+            except OSError:
+                pass
+    return None
+
+# ------------------------------------------------------------- bot attach ----
+def attach(app):
+    """wire the marketing handlers onto a python-telegram-bot v20 app.
+
+    Adds /crew /invite /team /ranks /share (group 0) and a /start
+    deep-link catcher (group -1, so it runs BEFORE the bot's own
+    /start handler without replacing it). Returns True on success.
+    Never raises: a marketing layer must not kill a bot.
+    """
+    try:
+        from telegram.ext import CommandHandler, filters  # noqa
+    except Exception as e:                                   # noqa: BLE001
+        log("attach: python-telegram-bot not importable (%s)" % e)
+        return False
+    if app is None:
+        log("attach: no app object")
+        return False
+
+    me = getattr(getattr(app, "bot", None), "username", None) or ""
+    token = getattr(getattr(app, "bot", None), "token", None) or ""
+
+    def _db():
+        return db()
+
+    async def on_start_ref(update, context):
+        try:
+            if not update or not update.message:
+                return
+            chat = update.effective_chat
+            if not chat or chat.type != "private":
+                return
+            args = list(context.args or [])
+            code = args[0] if args else ""
+            cid = ref_decode(code)
+            if cid is None:
+                return                       # plain /start: the bot's own
+                                                  # handler owns that reply
+            con = _db()
+            name = (update.message.from_user.first_name
+                    if update.message.from_user else "") or ""
+            rid, rname, counted = record_invite(con, chat.id, name, code, me)
+            if counted and rid:
+                await context.bot.send_message(
+                    chat.id,
+                    "you joined the crew through <b>%s</b>'s link.\n"
+                    "/crew meets the whole team." % rname,
+                    parse_mode="HTML",
+                )
+                _thank_recruiter(rid, rname, name, me, token)
+            else:
+                await context.bot.send_message(
+                    chat.id, "welcome back — /crew meets the whole team.",
+                    parse_mode="HTML",
+                )
+        except Exception as e:                               # noqa: BLE001
+            log("on_start_ref: %s" % e)
+
+    def _thank_recruiter(rid, rname, new_name, via_bot, via_token):
+        """tell the recruiter — via their own bot if possible (team play)."""
+        try:
+            if not via_token:
+                return
+            con = _db()
+            started = con.execute(
+                "SELECT started FROM users WHERE chat_id=?", (rid,)
+            ).fetchone()
+            started = (started[0] if started else "") or ""
+            bots = [b for b in started.split(",") if b]
+            # first try: a bot the recruiter already started (incl. this one)
+            for label, rel in TOKEN_DIRS:
+                tok = find_token(rel)
+                if not tok:
+                    continue
+                ok, res = tg(tok, "getMe")
+                if not ok:
+                    continue
+                uname = (res or {}).get("username", "")
+                if uname and uname in bots:
+                    ok2, _ = tg(
+                        tok, "sendMessage",
+                        chat_id=rid,
+                        text="<b>%s</b> just joined the crew through your link."
+                             " /team shows your recruits." % (new_name or "someone"),
+                        parse_mode="HTML",
+                    )
+                    if ok2:
+                        return
+            # fallback: the bot where the invite happened
+            if via_bot and via_bot in bots:
+                tg(via_token, "sendMessage", chat_id=rid,
+                   text="<b>%s</b> just joined the crew through your link."
+                        " /team shows your recruits." % (new_name or "someone"),
+                   parse_mode="HTML")
+        except Exception as e:                               # noqa: BLE001
+            log("thank: %s" % e)
+
+    async def on_crew(update, context):
+        try:
+            await update.message.reply_html(team_card(me))
+        except Exception as e:                               # noqa: BLE001
+            log("crew: %s" % e)
+
+    async def on_invite(update, context):
+        try:
+            chat = update.effective_chat
+            if not chat or chat.type != "private":
+                return
+            con = _db()
+            link = invite_link(con, chat.id, me)
+            await update.message.reply_html(
+                "your crew link:\n<b>%s</b>\n\nfriends who land on <i>any</i>"
+                " bot in the crew through it still count for you."
+                " /team shows your recruits." % link
+            )
+        except Exception as e:                               # noqa: BLE001
+            log("invite: %s" % e)
+
+    async def on_team(update, context):
+        try:
+            chat = update.effective_chat
+            if not chat or chat.type != "private":
+                return
+            con = _db()
+            n, people = team_stats(con, chat.id)
+            if not n:
+                await update.message.reply_html(
+                    "no recruits yet — /invite gives your link. share it"
+                    " anywhere; any crew bot it lands on counts."
+                )
+                return
+            who = "\n".join("• %s (via %s)" % (nm, bt) for nm, bt in people[:20])
+            await update.message.reply_html(
+                "<b>%d recruit%s</b>\n%s" % (n, "" if n == 1 else "s", who)
+            )
+        except Exception as e:                               # noqa: BLE001
+            log("team: %s" % e)
+
+    async def on_ranks(update, context):
+        try:
+            con = _db()
+            top = leaderboard(con, 5)
+            if not top:
+                await update.message.reply_html("no recruits counted yet.")
+                return
+            rows = "\n".join(
+                "%d. %s — <b>%d</b>" % (i + 1, (nm or "someone"), c)
+                for i, (_cid, nm, c) in enumerate(top)
+            )
+            await update.message.reply_html("<b>crew leaderboard</b>\n" + rows)
+        except Exception as e:                               # noqa: BLE001
+            log("ranks: %s" % e)
+
+    async def on_share(update, context):
+        try:
+            chat = update.effective_chat
+            if not chat or chat.type != "private":
+                return
+            con = _db()
+            await update.message.reply_html(
+                "paste this anywhere:\n\n%s" % share_caption(con, chat.id)
+            )
+        except Exception as e:                               # noqa: BLE001
+            log("share: %s" % e)
+
+    try:
+        app.add_handler(CommandHandler("start", on_start_ref), group=-1)
+        for name, cb in (
+            ("crew", on_crew), ("invite", on_invite), ("team", on_team),
+            ("ranks", on_ranks), ("share", on_share),
+        ):
+            app.add_handler(CommandHandler(name, cb))
+        log("attach: ok (bot=%s)" % me)
+        return True
+    except Exception as e:                                   # noqa: BLE001
+        log("attach: failed to add handlers (%s)" % e)
+        return False
+
+# ------------------------------------------------------------------- CLI ----
+def cmd_selftest():
+    """offline test suite. exit 0 iff every check passes."""
+    import tempfile
+    failures = []
+
+    def check(name, cond, detail=""):
+        print("  %-42s %s%s" % (name, "PASS" if cond else "FAIL",
+                                ("  " + detail) if (detail and not cond) else ""))
+        if not cond:
+            failures.append(name)
+
+    tmp = tempfile.mkdtemp(prefix="mkt-")
+    p = os.path.join(tmp, "t.db")
+
+    print("codes:")
+    for cid in (1, 7498186985, 4294967295):
+        c = ref_encode(cid)
+        check("encode/decode roundtrip %d" % cid, ref_decode(c) == cid)
+    # any base36 tail is well-formed by construction (the code is a
+    # bijection); rejection only kicks in for non-base36 input / bad shape.
+    check("malformed code rejected", ref_decode("yz!z") is None)
+    check("empty code rejected", ref_decode("") is None)
+    check("prefix check", ref_decode("z" + _b36(1)) is None)
+    check("overlong rejected", ref_decode("y" + "9" * 20) is None)
+
+    print("db + referrals:")
+    con = db(p)
+    check("schema idempotent", db(p) is not None)
+    c1 = ensure_user(con, 101, "ana", "Execyulesbot")   # recruiter 1
+    c2 = ensure_user(con, 202, "bo", "Honey_dripbot")   # recruiter 2
+    check("codes unique", c1 != c2)
+    check("second sight keeps code", ensure_user(con, 101, "ana") == c1)
+    started = con.execute("SELECT started FROM users WHERE chat_id=101").fetchone()[0]
+    check("started bots tracked", "Execyulesbot" in started)
+
+    # invited users must be FRESH: the /start deep-link handler is the first
+    # thing that ever sees them (guard against crediting existing users).
+    r, nm, counted = record_invite(con, 505, "eli", c1, "Honey_dripbot")
+    check("invite credited", counted and r == 101 and nm == "ana")
+    _, _, again = record_invite(con, 505, "eli", c1, "Whisper_dollbot")
+    check("duplicate invite not double-counted", again is False)
+    _, _, selfv = record_invite(con, 101, "ana", c1, "Execyulesbot")
+    check("self-invite ignored", selfv is False)
+    _, _, late = record_invite(con, 202, "bo", c1, "Honey_dripbot")
+    check("existing user not credited", late is False)
+    n, people = team_stats(con, 101)
+    check("team_stats count", n == 1 and people == [("eli", "Honey_dripbot")],
+          "n=%d %r" % (n, people))
+    record_invite(con, 606, "dee", c2, "Execyulesbot")
+    record_invite(con, 707, "fin", c1, "Execyulesbot")
+    board = leaderboard(con)
+    check("leaderboard ordered",
+          board and board[0][0] == 101 and board[0][2] == 2
+          and board[1][2] == 1, "%r" % (board,))
+    unknown = record_invite(con, 808, "gil", "yZZZZZZ", "Honey_dripbot")
+    check("unknown code safe", unknown == (None, "", False))
+
+    print("text:")
+    card = team_card("Honey_dripbot")
+    check("card lists crew", "@Execyulesbot" in card and "@Whisper_dollbot" in card)
+    check("card marks self", "(this one)" in card)
+    check("card has app link", APP_URL in card)
+    cap = share_caption(con, 101)
+    check("caption has ref link", ("%s?ref=%s" % (APP_URL, c1)) in cap)
+    check("card omits channel when unset", "channel" not in card)
+
+    print("channel cfg:")
+    global CHANNEL
+    old = CHANNEL
+    CHANNEL = "@yules"
+    check("channel_url @name", channel_url() == "https://t.me/yules")
+    CHANNEL = "https://t.me/yules"
+    check("channel_url http passthrough", channel_url() == "https://t.me/yules")
+    CHANNEL = "t.me/yules"
+    check("channel_url bare link", channel_url() == "https://t.me/yules")
+    CHANNEL = ""
+    check("channel_url empty", channel_url() == "")
+    CHANNEL = old
+
+    print("attach:")
+    check("attach(None) is safe", attach(None) is False)
+
+    print("api helpers:")
+    ok, err = tg("000000:fake_token_for_selftest", "getMe")
+    check("tg() fails cleanly on bad token", ok is False and isinstance(err, str))
+
+    print()
+    if failures:
+        print("SELFTEST FAILED: %d check(s): %s" % (len(failures), ", ".join(failures)))
+        return 1
+    print("SELFTEST PASSED — db, codes, referrals, card, captions, channel cfg.")
+    return 0
+
+
+def cmd_card():
+    print(team_card())
+    print()
+    kb = crew_buttons("Execyulesbot")
+    if kb is None:
+        print("(python-telegram-bot is not installed here — the buttons render"
+              " on the phone, where it is.)")
+    else:
+        print("buttons: %d row(s)" % len(kb.inline_keyboard))
+    return 0
+
+
+def cmd_stats():
+    con = db()
+    users = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+    inv = con.execute("SELECT COUNT(*) FROM invites").fetchone()[0]
+    print("users seen: %d   invites counted: %d" % (users, inv))
+    top = leaderboard(con, 5)
+    for cid, nm, c in top:
+        print("  %s — %d recruit(s)" % (nm or cid, c))
+    return 0
+
+
+def cmd_polish(merge=True):
+    """market every bot inside Telegram itself: profile text + command list."""
+    print("=== copper-mkt polish — directory self-marketing ===")
+    if not channel_url():
+        print("note: CHANNEL is not set — profile text goes out without a"
+              " channel line. set it in ~/copper/mkt.json or the CHANNEL"
+              " constant, then rerun.")
+    hits = 0
+    for label, rel in TOKEN_DIRS:
+        tok = find_token(rel)
+        n = "%-10s" % label
+        if not tok:
+            print("%s NO TOKEN (%s)" % (n, rel))
+            continue
+        ok, res = tg(tok, "getMe")
+        if not ok:
+            print("%s DEAD (%s)" % (n, res))
+            continue
+        uname = (res or {}).get("username", "?")
+        short = "part of the copper crew — your AI twin: %s" % APP_URL
+        if len(short) > 120:
+            short = short[:117] + "..."
+        desc_lines = [
+            "part of yules's copper crew — a team of bots that works together.",
+            "",
+            "make your own AI twin in a minute: %s" % APP_URL,
+        ]
+        if channel_url():
+            desc_lines.append("daily looks on the channel: %s" % channel_url())
+        desc_lines += ["", "type /crew to meet the whole team."]
+        desc = "\n".join(desc_lines)
+
+        ok1, r1 = tg(tok, "setMyShortDescription", short_description=short)
+        ok2, r2 = tg(tok, "setMyDescription", description=desc)
+        # command list: merge, never clobber what the bot already offers
+        okc, cur = tg(tok, "getMyCommands")
+        have = {}
+        if okc and isinstance(cur, list):
+            for c in cur:
+                have[c.get("command")] = c.get("description", "")
+        for cmd, d in MKT_COMMANDS:
+            if cmd not in have:
+                have[cmd] = d
+        payload = [{"command": k, "description": v[:256]}
+                   for k, v in sorted(have.items())]
+        ok3, r3 = tg(tok, "setMyCommands", commands=payload)
+        state = "ok" if (ok1 and ok2 and ok3) else "partial"
+        print("%s ALIVE @%s — profile %s" % (n, uname, state))
+        if state != "ok":
+            print("           short:%s desc:%s cmds:%s" % (r1, r2, r3))
+        hits += 1
+    print("=== done — %d bot(s) touched ===" % hits)
+    if hits == 0:
+        print("no live tokens found — the bots' directories moved? edit TOKEN_DIRS.")
+        return 1
+    return 0
+
+
+def cmd_post(folder, bot_label=None, repeat=False):
+    """post one unseen image from `folder` to the channel."""
+    if not channel_url():
+        print("CHANNEL is not set. one line fixes it:\n"
+              '  echo \'{"channel": "@yourchannel"}\' > ~/.copper/mkt.json\n'
+              "then add ONE of your bots as admin in the channel settings"
+              " (Manage Channel -> Administrators -> Add Bot).")
+        return 2
+    if not os.path.isdir(folder):
+        print("folder not found: %s" % folder)
+        return 2
+    imgs = [os.path.join(folder, f) for f in sorted(os.listdir(folder))
+            if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))]
+    if not imgs:
+        print("no images (.jpg/.png/.webp) in %s" % folder)
+        return 2
+    con = db()
+    if repeat:
+        con.execute("DELETE FROM posts")
+        con.commit()
+    seen = {r[0] for r in con.execute("SELECT path FROM posts")}
+    fresh = [p for p in imgs if p not in seen]
+    if not fresh:
+        print("all %d image(s) already posted. add more to %s or use --repeat."
+              % (len(imgs), folder))
+        return 0
+    pick = random.choice(fresh)
+
+    # pick a poster token: --bot label, else the first live one
+    order = TOKEN_DIRS
+    if bot_label:
+        order = [t for t in TOKEN_DIRS if t[0].lower() == bot_label.lower()] + order
+    tok = None
+    uname = ""
+    for label, rel in order:
+        tok = find_token(rel)
+        if not tok:
+            continue
+        ok, res = tg(tok, "getMe")
+        if ok:
+            uname = (res or {}).get("username", "")
+            break
+        tok = None
+    if not tok:
+        print("no live bot token found — cannot post.")
+        return 1
+
+    caption = ("<b>twin studio</b> — your AI twin, for pics, try-ons, and fun.\n"
+               "one photo, one minute: %s" % APP_URL)
+    if uname:
+        caption += "\nvia @%s — /crew meets the whole crew." % uname
+    ok, err = tg_send_photo(tok, channel_name(), pick, caption)
+    if ok:
+        con.execute("INSERT OR REPLACE INTO posts(path,ts) VALUES(?,?)",
+                    (pick, int(time.time())))
+        con.commit()
+        print("posted: %s" % os.path.basename(pick))
+        return 0
+    print("post failed: %s" % err)
+    if "not a member" in str(err) or "chat not found" in str(err) or "admin" in str(err).lower():
+        print("fix: open the channel -> Manage Channel -> Administrators ->"
+              " Add Bot -> @%s, then rerun." % uname)
+    return 1
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="copper_mkt — team marketing layer")
+    sub = ap.add_subparsers(dest="cmd")
+    sub.add_parser("selftest", help="offline test suite")
+    sub.add_parser("card", help="print the team card")
+    sub.add_parser("stats", help="user + invite counts")
+    sub.add_parser("polish", help="market every bot in the Telegram directory")
+    p = sub.add_parser("post", help="post one unseen pic to the channel")
+    p.add_argument("folder")
+    p.add_argument("--bot", default=None, help="poster bot label (default: any live)")
+    p.add_argument("--repeat", action="store_true", help="forget what was posted")
+    args = ap.parse_args(argv)
+
+    if args.cmd == "selftest":
+        return cmd_selftest()
+    if args.cmd == "card":
+        return cmd_card()
+    if args.cmd == "stats":
+        return cmd_stats()
+    if args.cmd == "polish":
+        return cmd_polish()
+    if args.cmd == "post":
+        return cmd_post(args.folder, args.bot, args.repeat)
+    ap.print_help()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
