@@ -31,7 +31,7 @@
 #   copper_mkt.attach(app)          # before app.run_polling()
 #
 import argparse
-import base64
+import asyncio
 import json
 import os
 import random
@@ -41,6 +41,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from html import escape as html_escape
 
 # ---------------------------------------------------------------- config ----
 # The channel is the ONE thing this file cannot guess. Set it either here,
@@ -209,22 +210,26 @@ def db(path=None):
 
 def ensure_user(con, chat_id, name="", bot=""):
     """-> code, creating the row on first sight. marks the bot as started."""
-    cur = con.execute("SELECT code FROM users WHERE chat_id=?", (int(chat_id),))
+    cur = con.execute("SELECT code, name, started FROM users WHERE chat_id=?", (int(chat_id),))
     row = cur.fetchone()
     if row:
-        if bot:
-            started = con.execute(
-                "SELECT started FROM users WHERE chat_id=?", (int(chat_id),)
-            ).fetchone()[0] or ""
-            bots = [b for b in started.split(",") if b]
-            if bot not in bots:
-                bots.append(bot)
-                con.execute(
-                    "UPDATE users SET started=? WHERE chat_id=?",
-                    (",".join(bots), int(chat_id)),
-                )
-                con.commit()
-        return row[0]
+        code, old_name, started = row[0], row[1] or "", row[2] or ""
+        bots = [b for b in started.split(",") if b]
+        changed = False
+        if bot and bot not in bots:
+            bots.append(bot)
+            changed = True
+        new_name = (name or "").strip()[:64]
+        if new_name and new_name != old_name:
+            old_name = new_name
+            changed = True
+        if changed:
+            con.execute(
+                "UPDATE users SET name=?, started=? WHERE chat_id=?",
+                (old_name, ",".join(bots), int(chat_id)),
+            )
+            con.commit()
+        return code
     code = ref_encode(chat_id)
     # a freak collision: retry with a salted id until unique
     for salt in range(1, 8):
@@ -456,7 +461,7 @@ def attach(app):
     Never raises: a marketing layer must not kill a bot.
     """
     try:
-        from telegram.ext import CommandHandler, filters  # noqa
+        from telegram.ext import CommandHandler  # noqa
     except Exception as e:                                   # noqa: BLE001
         log("attach: python-telegram-bot not importable (%s)" % e)
         return False
@@ -464,11 +469,36 @@ def attach(app):
         log("attach: no app object")
         return False
 
-    me = getattr(getattr(app, "bot", None), "username", None) or ""
-    token = getattr(getattr(app, "bot", None), "token", None) or ""
+    # identity is resolved at UPDATE time (context.bot is initialized by
+    # then). touching app.bot HERE raises RuntimeError on a real
+    # python-telegram-bot app — username/token only exist after
+    # initialize(), which run_polling() has not called yet at hook time.
+    # a marketing layer must never kill a bot, so we never read it early.
 
     def _db():
         return db()
+
+    def _uname(context):
+        try:
+            return getattr(getattr(context, "bot", None), "username", "") or ""
+        except Exception:                                     # noqa: BLE001
+            return ""
+
+    def _token(context):
+        try:
+            return getattr(getattr(context, "bot", None), "token", "") or ""
+        except Exception:                                     # noqa: BLE001
+            return ""
+
+    def _name(update):
+        try:
+            u = getattr(getattr(update, "message", None), "from_user", None)
+            return (getattr(u, "first_name", "") or "") if u else ""
+        except Exception:                                     # noqa: BLE001
+            return ""
+
+    def esc(s):
+        return html_escape(s or "", quote=False)
 
     async def on_start_ref(update, context):
         try:
@@ -483,18 +513,18 @@ def attach(app):
             if cid is None:
                 return                       # plain /start: the bot's own
                                                   # handler owns that reply
+            me = _uname(context)
             con = _db()
-            name = (update.message.from_user.first_name
-                    if update.message.from_user else "") or ""
+            name = _name(update)
             rid, rname, counted = record_invite(con, chat.id, name, code, me)
             if counted and rid:
                 await context.bot.send_message(
                     chat.id,
                     "you joined the crew through <b>%s</b>'s link.\n"
-                    "/crew meets the whole team." % rname,
+                    "/crew meets the whole team." % esc(rname),
                     parse_mode="HTML",
                 )
-                _thank_recruiter(rid, rname, name, me, token)
+                _thank_later(rid, name, me, _token(context))
             else:
                 await context.bot.send_message(
                     chat.id, "welcome back — /crew meets the whole team.",
@@ -503,11 +533,23 @@ def attach(app):
         except Exception as e:                               # noqa: BLE001
             log("on_start_ref: %s" % e)
 
-    def _thank_recruiter(rid, rname, new_name, via_bot, via_token):
-        """tell the recruiter — via their own bot if possible (team play)."""
+    def _thank_later(rid, new_name, via_bot, via_token):
+        """dispatch the thank-you off the event loop — urllib blocks."""
+        try:
+            asyncio.get_running_loop().run_in_executor(
+                None, _thank_recruiter, rid, new_name, via_bot, via_token
+            )
+        except Exception as e:                               # noqa: BLE001
+            log("thank dispatch: %s" % e)
+
+    def _thank_recruiter(rid, new_name, via_bot, via_token):
+        """tell the recruiter — via their own bot if possible (team play).
+        runs in a worker thread, so blocking urllib never freezes the bot."""
         try:
             if not via_token:
                 return
+            text = ("<b>%s</b> just joined the crew through your link."
+                    " /team shows your recruits." % esc(new_name or "someone"))
             con = _db()
             started = con.execute(
                 "SELECT started FROM users WHERE chat_id=?", (rid,)
@@ -524,27 +566,25 @@ def attach(app):
                     continue
                 uname = (res or {}).get("username", "")
                 if uname and uname in bots:
-                    ok2, _ = tg(
-                        tok, "sendMessage",
-                        chat_id=rid,
-                        text="<b>%s</b> just joined the crew through your link."
-                             " /team shows your recruits." % (new_name or "someone"),
-                        parse_mode="HTML",
-                    )
+                    ok2, _ = tg(tok, "sendMessage", chat_id=rid,
+                                text=text, parse_mode="HTML")
                     if ok2:
                         return
             # fallback: the bot where the invite happened
             if via_bot and via_bot in bots:
                 tg(via_token, "sendMessage", chat_id=rid,
-                   text="<b>%s</b> just joined the crew through your link."
-                        " /team shows your recruits." % (new_name or "someone"),
-                   parse_mode="HTML")
+                   text=text, parse_mode="HTML")
         except Exception as e:                               # noqa: BLE001
             log("thank: %s" % e)
 
     async def on_crew(update, context):
         try:
-            await update.message.reply_html(team_card(me))
+            me = _uname(context)
+            kb = crew_buttons(me)
+            if kb is not None:
+                await update.message.reply_html(team_card(me), reply_markup=kb)
+            else:
+                await update.message.reply_html(team_card(me))
         except Exception as e:                               # noqa: BLE001
             log("crew: %s" % e)
 
@@ -553,7 +593,9 @@ def attach(app):
             chat = update.effective_chat
             if not chat or chat.type != "private":
                 return
+            me = _uname(context)
             con = _db()
+            ensure_user(con, chat.id, _name(update), me)   # remember the name
             link = invite_link(con, chat.id, me)
             await update.message.reply_html(
                 "your crew link:\n<b>%s</b>\n\nfriends who land on <i>any</i>"
@@ -569,6 +611,7 @@ def attach(app):
             if not chat or chat.type != "private":
                 return
             con = _db()
+            ensure_user(con, chat.id, _name(update), _uname(context))
             n, people = team_stats(con, chat.id)
             if not n:
                 await update.message.reply_html(
@@ -576,7 +619,8 @@ def attach(app):
                     " anywhere; any crew bot it lands on counts."
                 )
                 return
-            who = "\n".join("• %s (via %s)" % (nm, bt) for nm, bt in people[:20])
+            who = "\n".join("• %s (via %s)" % (esc(nm), esc(bt))
+                            for nm, bt in people[:20])
             await update.message.reply_html(
                 "<b>%d recruit%s</b>\n%s" % (n, "" if n == 1 else "s", who)
             )
@@ -591,7 +635,7 @@ def attach(app):
                 await update.message.reply_html("no recruits counted yet.")
                 return
             rows = "\n".join(
-                "%d. %s — <b>%d</b>" % (i + 1, (nm or "someone"), c)
+                "%d. %s — <b>%d</b>" % (i + 1, esc(nm or "someone"), c)
                 for i, (_cid, nm, c) in enumerate(top)
             )
             await update.message.reply_html("<b>crew leaderboard</b>\n" + rows)
@@ -604,6 +648,7 @@ def attach(app):
             if not chat or chat.type != "private":
                 return
             con = _db()
+            ensure_user(con, chat.id, _name(update), _uname(context))
             await update.message.reply_html(
                 "paste this anywhere:\n\n%s" % share_caption(con, chat.id)
             )
@@ -617,7 +662,7 @@ def attach(app):
             ("ranks", on_ranks), ("share", on_share),
         ):
             app.add_handler(CommandHandler(name, cb))
-        log("attach: ok (bot=%s)" % me)
+        log("attach: ok — handlers registered (identity resolves per update)")
         return True
     except Exception as e:                                   # noqa: BLE001
         log("attach: failed to add handlers (%s)" % e)
@@ -627,6 +672,7 @@ def attach(app):
 def cmd_selftest():
     """offline test suite. exit 0 iff every check passes."""
     import tempfile
+    global DB_PATH
     failures = []
 
     def check(name, cond, detail=""):
@@ -637,6 +683,7 @@ def cmd_selftest():
 
     tmp = tempfile.mkdtemp(prefix="mkt-")
     p = os.path.join(tmp, "t.db")
+    DB_PATH = p          # the handler drive below uses the same db
 
     print("codes:")
     for cid in (1, 7498186985, 4294967295):
@@ -658,11 +705,15 @@ def cmd_selftest():
     check("second sight keeps code", ensure_user(con, 101, "ana") == c1)
     started = con.execute("SELECT started FROM users WHERE chat_id=101").fetchone()[0]
     check("started bots tracked", "Execyulesbot" in started)
+    ensure_user(con, 101, "Ana-Marie", "")
+    check("name updated on later sight",
+          con.execute("SELECT name FROM users WHERE chat_id=101").fetchone()[0]
+          == "Ana-Marie")
 
     # invited users must be FRESH: the /start deep-link handler is the first
     # thing that ever sees them (guard against crediting existing users).
     r, nm, counted = record_invite(con, 505, "eli", c1, "Honey_dripbot")
-    check("invite credited", counted and r == 101 and nm == "ana")
+    check("invite credited", counted and r == 101 and nm == "Ana-Marie")
     _, _, again = record_invite(con, 505, "eli", c1, "Whisper_dollbot")
     check("duplicate invite not double-counted", again is False)
     _, _, selfv = record_invite(con, 101, "ana", c1, "Execyulesbot")
@@ -706,6 +757,103 @@ def cmd_selftest():
     print("attach:")
     check("attach(None) is safe", attach(None) is False)
 
+    print("attach (PTB-faithful stubs, incl. the pre-initialize failure mode):")
+    import types
+    fake_ext = types.ModuleType("telegram.ext")
+
+    class _CH(object):
+        def __init__(self, command, callback, block=None):
+            self.command, self.callback = command, callback
+
+    fake_ext.CommandHandler = _CH
+    fake_tg = types.ModuleType("telegram")
+    fake_tg.ext = fake_ext
+    keep = {k: sys.modules.get(k) for k in ("telegram", "telegram.ext")}
+    sys.modules["telegram"] = fake_tg
+    sys.modules["telegram.ext"] = fake_ext
+
+    class PreInitBot(object):
+        # exactly upstream behaviour: username/token raise until
+        # initialize() runs inside run_polling() — i.e. AFTER our hook
+        @property
+        def username(self):
+            raise RuntimeError("Bot is not properly initialized.")
+
+        @property
+        def token(self):
+            raise RuntimeError("Bot is not properly initialized.")
+
+    class StubApp(object):
+        def __init__(self):
+            self.bot = PreInitBot()
+            self.handlers = []
+
+        def add_handler(self, h, group=0):
+            self.handlers.append((group, h))
+
+    stub = StubApp()
+    ok = attach(stub)
+    check("attach() on an UNINITIALIZED bot never raises",
+          ok is True and len(stub.handlers) >= 6)
+    start_cb = None
+    for grp, h in stub.handlers:
+        if grp == -1 and h.command == "start":
+            start_cb = h.callback
+    check("group -1 /start catcher registered", start_cb is not None)
+
+    class FakeBot(object):
+        def __init__(self, username):
+            self.username = username
+            self.token = "111:fake"
+            self.sent = []
+
+        async def send_message(self, chat_id, text, parse_mode=None):
+            self.sent.append((chat_id, text))
+
+    class NS(object):
+        pass
+
+    fb = FakeBot("Whisper_dollbot")
+
+    def mk_update(chat_id, first_name, chat_type="private", args=None):
+        u = NS()
+        u.message = NS()
+        u.message.from_user = NS()
+        u.message.from_user.first_name = first_name
+        u.effective_chat = NS()
+        u.effective_chat.type = chat_type
+        u.effective_chat.id = chat_id
+        c = NS()
+        c.args = args or []
+        c.bot = fb
+        return u, c
+
+    # invite born in Honey, friend lands in Whisper; recruiter's name is
+    # full of HTML metacharacters — the send must escape it or Telegram
+    # would reject the message
+    c901 = ensure_user(con, 9001, "<Annie> & Co", "Honey_dripbot")
+    upd, ctx = mk_update(9002, "Zo", args=[c901])
+    asyncio.run(start_cb(upd, ctx))
+    time.sleep(0.3)          # let the off-loop thank-you thread land
+    check("cross-bot invite credited (Honey link, Whisper arrival)",
+          con.execute("SELECT recruiter FROM invites WHERE new_user=9002"
+                      ).fetchone()[0] == 9001)
+    check("reply escapes the recruiter's name",
+          bool(fb.sent) and "&lt;Annie&gt; &amp; Co" in fb.sent[0][1]
+          and "<Annie>" not in fb.sent[0][1])
+    fb.sent = []
+    upd, ctx = mk_update(9003, "Plain", args=[])
+    asyncio.run(start_cb(upd, ctx))
+    check("plain /start stays silent", not fb.sent)
+    upd, ctx = mk_update(9004, "Group", chat_type="group", args=[c901])
+    asyncio.run(start_cb(upd, ctx))
+    check("group-chat /start stays silent", not fb.sent)
+    for k, mod in keep.items():
+        if mod is None:
+            sys.modules.pop(k, None)
+        else:
+            sys.modules[k] = mod
+
     print("api helpers:")
     ok, err = tg("000000:fake_token_for_selftest", "getMe")
     check("tg() fails cleanly on bad token", ok is False and isinstance(err, str))
@@ -746,7 +894,7 @@ def cmd_polish(merge=True):
     print("=== copper-mkt polish — directory self-marketing ===")
     if not channel_url():
         print("note: CHANNEL is not set — profile text goes out without a"
-              " channel line. set it in ~/copper/mkt.json or the CHANNEL"
+              " channel line. set it in ~/.copper/mkt.json or the CHANNEL"
               " constant, then rerun.")
     hits = 0
     for label, rel in TOKEN_DIRS:

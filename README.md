@@ -34,6 +34,6 @@ Vercel project `yules-twin-studio`, production domain https://yules-twin-studio.
 `growth/` holds the self-marketing layer for the Copper Army (the Telegram bots) plus the app-side growth loop already in `index.html`:
 
 - **app side (live on merge):** share button with caption + invite link, corner mark on shared pics, `?ref=` codes, crew chips, a channel button that appears once `CHANNEL_URL` is set in `index.html`.
-- **phone side (paste onto Termux):** `copper-mkt-setup.sh` patches every python-telegram-bot v20 bot with `/crew /invite /team /ranks /share` and a shared referral db (one team, every bot counts your invites); `python3 ~/copper/copper_mkt.py polish` markets the bots inside Telegram's directory; `copper-mkt-post.sh` posts nightly pics to the channel.
+- **phone side (paste onto Termux):** `copper-mkt-setup.sh` patches every python-telegram-bot v20 bot with `/crew /invite /team /ranks /share` and a shared referral db (one team, every bot counts your invites); `python3 ~/copper/copper_mkt.py polish` markets the bots inside Telegram's directory; `copper-mkt-post.sh` posts pics to the channel on a timer (default every 6h, `1440` = nightly).
 
 Full setup, one-time steps and honest limits: `growth/README.md`.

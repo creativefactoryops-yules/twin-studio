@@ -6,7 +6,7 @@ Two halves, one team: the **app** (Twin Studio, this repo, live on Vercel) and t
 ```
 app ──share/caption──▶ new users  ──crew chips──▶ the bots
 bots ──/crew + profiles──▶ new users ──"make your twin"──▶ the app
-channel ◀──nightly posts── bots ──admin──▶ grows while you sleep
+channel ◀──timed posts── bots ──admin──▶ grows while you sleep
 ```
 
 ## What landed (app side — live after merge)
@@ -27,10 +27,18 @@ The channel line in `index.html` (search `CHANNEL_URL`):
 var CHANNEL_URL = "";   // → "https://t.me/yourchannel"
 ```
 
-## Phone side — 3 pastes, once
+## Phone side — get it there, then 3 pastes
 
-Copy `growth/copper_mkt.py`, `growth/copper-mkt-setup.sh`,
-`growth/copper-mkt-post.sh` to the phone (same folder), then:
+The files live in this repo — they are **not on the phone** until you clone
+it (running `bash copper-mkt-setup.sh` straight in `~` answers
+`No such file or directory`). One paste:
+
+```bash
+[ -d ~/twin-studio ] && git -C ~/twin-studio pull -q \
+  || git clone https://github.com/creativefactoryops-yules/twin-studio.git ~/twin-studio
+```
+
+Then, with `~/twin-studio/growth/` in hand:
 
 **1. install + patch the bots** (adds `/crew /invite /team /ranks /share` +
 the referral catcher to every python-telegram-bot v20 bot; v13-style bots are
@@ -38,7 +46,7 @@ reported, never touched; each patch is backed up and self-reverts on any
 syntax failure):
 
 ```bash
-CHANNEL=@yourchannel bash copper-mkt-setup.sh
+CHANNEL=@yourchannel bash ~/twin-studio/growth/copper-mkt-setup.sh
 ```
 
 No channel yet? Run it without `CHANNEL=` — everything else still works, and
@@ -58,16 +66,18 @@ python3 ~/copper/copper_mkt.py polish
 ```
 
 **3. grow the channel on a timer** (posts one unseen pic from `~/twin-posts`
-every 6h by default; add ONE bot as channel admin first —
-channel → Manage Channel → Administrators → Add Bot):
+every 6h by default — `1440` makes it nightly; add ONE bot as channel admin
+first — channel → Manage Channel → Administrators → Add Bot):
 
 ```bash
 mkdir -p ~/twin-posts   # drop your favourite twin downloads here
-bash copper-mkt-post.sh start 360
+bash ~/twin-studio/growth/copper-mkt-post.sh start 360   # 1440 = nightly
 ```
 
-`copper-mkt-post.sh once | stop | status | log` do what they say.
-`bash copper-mkt-setup.sh --revert` undoes every bot patch.
+`copper-mkt-post.sh once [--repeat] | stop | status | log` do what they say
+(stop is instant). `--repeat` forgets the posted-pics list so the folder
+cycles again. `bash ~/twin-studio/growth/copper-mkt-setup.sh --revert`
+undoes every bot patch.
 
 ## How the team-recruiting works
 
@@ -86,11 +96,14 @@ yourself. The db is per-phone (no server), so counts are the phone's truth.
 
 ## Honest limits
 
-- The phone half is **verified offline only**: `selftest` (31 checks — codes,
-  db, referrals, cards, captions) runs green anywhere; the patcher was
-  verified against fixture bots (patch, idempotent re-run, revert,
-  auto-revert). Nothing here has talked to Telegram from the repo — that
-  happens on your phone at `copper crew` / `polish` / `post`.
+- The phone half is **verified against PTB-faithful stubs, offline**:
+  `selftest` (36 checks — codes, db, referrals, cards, captions, and a full
+  drive of the /start deep-link handler, including the pre-initialize
+  failure mode where a real bot's username/token raise before
+  `run_polling`) runs green anywhere; the patcher was verified against
+  fixture bots (patch, idempotent re-run, revert, auto-revert). Nothing
+  here has talked to Telegram from the repo — that happens on your phone
+  at `copper crew` / `polish` / `post`.
 - moneybot and Versus have dead tokens — they stay out until @BotFather
   reissues (add them back in `CREW` / `TOKEN_DIRS` in `copper_mkt.py`).
 - Web referral codes live in the visitor's browser only (no backend on this
