@@ -7,7 +7,7 @@
 #
 # what it does, in order:
 #   1. copies copper_mkt.py to ~/copper/           (the import home)
-#   2. writes ~/copper/mkt.json if CHANNEL is set  (one-line channel config)
+#   2. writes ~/.copper/mkt.json if CHANNEL is set (one-line channel config)
 #   3. patches every python-telegram-bot v20 bot: 3 lines before .run_polling()
 #      -> import copper_mkt + attach(app). backup first, py_compile check,
 #      auto-revert on any syntax failure. v13-style bots (no run_polling)
@@ -162,7 +162,7 @@ if python3 "$MOD_DIR/copper_mkt.py" selftest; then
   echo "next:"
   echo "  1. copper crew                      # restart bots with the layer"
   echo "  2. python3 ~/copper/copper_mkt.py polish     # directory marketing"
-  echo "  3. bash copper-mkt-post.sh start     # nightly channel posts"
+  echo "  3. bash copper-mkt-post.sh start     # timed channel posts (every 6h; 1440 = nightly)"
   echo "     (after adding one bot as channel admin — see growth/README.md)"
 else
   echo "selftest failed — do NOT restart the bots; paste the output above."

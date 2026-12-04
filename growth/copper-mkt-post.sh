@@ -2,7 +2,8 @@
 # copper-mkt-post — the channel grower. Posts one unseen Twin Studio pic to
 # the channel on a timer, so the channel sells the app while you sleep.
 #
-# usage: copper-mkt-post.sh start [minutes]   (default 360 = every 6h)
+# usage: copper-mkt-post.sh start [minutes]   (default 360 = every 6h;
+#        1440 = nightly. minutes, not seconds — the loop sleeps min*60)
 #        copper-mkt-post.sh once              (post right now, no loop)
 #        copper-mkt-post.sh stop | status | log [lines]
 #
@@ -57,17 +58,33 @@ loop() {
     n=$((n+1))
     run_once >/dev/null 2>&1 || true      # logged; the loop never dies on one bad tick
     iv=$(cat "$IVF" 2>/dev/null || echo "$DEF")
-    sleep "$iv"
+    case "$iv" in ''|*[!0-9]*) iv="$DEF";; esac
+    sleep "$((iv * 60))" &    # backgrounded: TERM interrupts the wait at once
+    wait $! 2>/dev/null || true
   done
 }
 
 case "${1:-status}" in
-  once)  run_once; exit $? ;;
+  once)
+    shift 2>/dev/null || true
+    REPEAT=""
+    for a in "$@"; do case "$a" in --repeat) REPEAT=1;; esac; done
+    run_once; exit $?
+    ;;
   start)
     if pid_alive; then echo "already running (pid $(cat "$PIDF"))"; exit 0; fi
     shift 2>/dev/null || true
-    REPEAT=""; [ "${1:-}" = "--repeat" ] && { REPEAT=1; shift; }
-    printf '%s\n' "${1:-$DEF}" > "$IVF"
+    REPEAT=""
+    iv="$DEF"
+    for a in "$@"; do                 # scan every arg, any order
+      case "$a" in
+        --repeat) REPEAT=1 ;;
+        ''|*[!0-9]*) ;;                # not a number, not --repeat: ignore
+        *) iv="$a" ;;
+      esac
+    done
+    printf '%s\n' "$iv" > "$IVF"
+    export REPEAT                       # the loop re-execs this script
     nohup bash "$0" _loop >> "$LOG" 2>&1 &
     sleep 1
     pid_alive && echo "posting from $DIR every $(cat "$IVF") min (pid $(cat "$PIDF"))" \

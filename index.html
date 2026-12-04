@@ -118,14 +118,14 @@
 
 <section>
   <h2>grow the crew</h2>
-  <p class="hint">the app and the bots recruit as one team. your link rides along in every shared caption — paste it anywhere.</p>
+  <p class="hint">your link rides along in every shared caption — paste it anywhere. the bots run their own referral team: /invite in any bot counts recruits across the whole crew.</p>
   <div class="row">
     <div style="flex:1 1 320px">
       <label for="refLink">your invite link</label>
       <input type="text" id="refLink" readonly>
       <button class="ghost" id="copyLinkBtn">copy my link</button>
       <button class="ghost" id="shareLinkBtn">send to a friend</button>
-      <div class="status" id="growStatus">everyone who makes a twin through your link starts with your code.</div>
+      <div class="status" id="growStatus">your link rides in every share — friends who open it start from your code.</div>
     </div>
     <div style="flex:1 1 220px" id="channelBox" hidden>
       <label>daily looks</label>
@@ -133,7 +133,7 @@
       <p class="hint" style="margin-top:8px">fresh twins and try-ons, posted by the crew.</p>
     </div>
   </div>
-  <div class="group"><b>the crew</b> — every bot counts your invites</div>
+  <div class="group"><b>the crew</b> — tap to meet a bot; /invite in any of them runs the team counting</div>
   <div class="chips" id="crewChips"></div>
   <p class="hint" id="broughtBy" style="display:none"></p>
 </section>
@@ -529,8 +529,7 @@ async function shareCurrent(){
 (function growInit(){
   // your link
   $("refLink").value = appLink();
-  // the mark toggle
-  $("wmChip").className = "chip" + (state.wm ? " sel" : "");
+  // the mark toggle — its class syncs in init(), AFTER saved prefs load
   $("wmChip").onclick = function(){
     state.wm = !state.wm;
     $("wmChip").className = "chip" + (state.wm ? " sel" : "");
@@ -589,6 +588,7 @@ async function shareCurrent(){
   if(state.outfit === "Custom..."){ $("outfitCustom").style.display = ""; }
   if(state.scene === "Custom..."){ $("sceneCustom").style.display = ""; }
   renderAllChips();
+  $("wmChip").className = "chip" + (state.wm ? " sel" : "");
 })();
 </script>
 </body>

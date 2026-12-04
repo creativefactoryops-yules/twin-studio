@@ -23,7 +23,7 @@ share sheet with caption + `?ref=` invite link, corner mark on shared pics
 `CHANNEL_URL` is set in `index.html` — the ONE open config). Phone-side pack
 in `growth/` for the Copper Army: `copper-mkt-setup.sh` (patches PTB v20 bots
 with `/crew /invite /team /ranks /share` + shared referral db `~/.copper/growth.db`),
-`copper-mkt-post.sh` (nightly channel posts from `~/twin-posts`). Full guide:
+`copper-mkt-post.sh` (timed channel posts from `~/twin-posts`, default every 6h — 1440 = nightly). Full guide:
 `growth/README.md`.
 
 ## Owner's next steps (cannot be done from here)
