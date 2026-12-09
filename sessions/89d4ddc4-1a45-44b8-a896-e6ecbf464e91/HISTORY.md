@@ -1,4 +1,4 @@
-# Session History — Bots Self-Market to Grow Channel · Read setup.sh, growth/README.md, and copper
+# Session History — Bots Self-Market to Grow Channel · Read index.html:~156, TOKEN DIRS/find token
 
 - Session id: 89d4ddc4-1a45-44b8-a896-e6ecbf464e91
 - Branch: digby/session-89d4ddc4
