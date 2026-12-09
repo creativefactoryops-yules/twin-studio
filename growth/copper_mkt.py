@@ -444,9 +444,15 @@ def find_token(rel_dir):
         if os.path.isfile(p):
             try:
                 with open(p, "rb") as fh:
-                    m = TOKEN_RE.search(fh.read())
+                    # binary read + lenient decode: token files can carry a
+                    # BOM, junk bytes or be utf-16 — the ASCII token survives
+                    # errors="ignore" plus NUL stripping. (A str pattern
+                    # searched over raw bytes raises TypeError — that is
+                    # exactly what killed `polish` on the phone.)
+                    data = fh.read().decode("utf-8", "ignore").replace("\x00", "")
+                m = TOKEN_RE.search(data)
                 if m:
-                    return m.group().decode()
+                    return m.group()
             except OSError:
                 pass
     return None
@@ -672,7 +678,7 @@ def attach(app):
 def cmd_selftest():
     """offline test suite. exit 0 iff every check passes."""
     import tempfile
-    global DB_PATH
+    global DB_PATH, CHANNEL
     failures = []
 
     def check(name, cond, detail=""):
@@ -739,10 +745,19 @@ def cmd_selftest():
     check("card has app link", APP_URL in card)
     cap = share_caption(con, 101)
     check("caption has ref link", ("%s?ref=%s" % (APP_URL, c1)) in cap)
-    check("card omits channel when unset", "channel" not in card)
+    # "when unset" must hold whatever the REAL ~/.copper/mkt.json carries —
+    # it bleeds into CHANNEL at import time, so force the unset state around
+    # these builds instead of trusting the ambient config (a set channel on
+    # the phone used to fail this check and block setup).
+    keep_ch = CHANNEL
+    CHANNEL = ""
+    card_nc = team_card("Honey_dripbot")
+    cap_nc = share_caption(con, 101)
+    check("card omits channel when unset", "channel" not in card_nc)
+    check("caption omits channel when unset", "t.me" not in cap_nc)
+    CHANNEL = keep_ch
 
     print("channel cfg:")
-    global CHANNEL
     old = CHANNEL
     CHANNEL = "@yules"
     check("channel_url @name", channel_url() == "https://t.me/yules")
@@ -854,6 +869,36 @@ def cmd_selftest():
         else:
             sys.modules[k] = mod
 
+    print("find_token (real files on disk):")
+    import shutil
+    home = os.path.expanduser("~")
+    env_tok = "123456789:AAEhBOweik6ad9r_QXMENQjcrGbqCr4K-4c"
+    txt_tok = "987654321:AAEhBOweik6ad9r_QXMENQjcrGbqCr4K-4d"
+    root = tempfile.mkdtemp(prefix=".mkt-selftest-", dir=home)
+    try:
+        d1 = os.path.join(root, "plain")    # .env, the usual case
+        d2 = os.path.join(root, "weird")    # BOM + junk + utf-16 .env
+        d3 = os.path.join(root, "txt")      # token.txt fallback
+        d4 = os.path.join(root, "empty")    # nothing -> None
+        for d in (d1, d2, d3, d4):
+            os.makedirs(d)
+        with open(os.path.join(d1, ".env"), "wb") as fh:
+            fh.write(b"# keep secret\nTELEGRAM_TOKEN=" + env_tok.encode() + b"\n")
+        with open(os.path.join(d2, ".env"), "wb") as fh:
+            fh.write(b"\xff\xfesome junk \x80\x81\nT=" + env_tok.encode("utf-16"))
+        with open(os.path.join(d3, "token.txt"), "wb") as fh:
+            fh.write(txt_tok.encode("utf-16"))
+        got = find_token(os.path.relpath(d1, home))
+        check("find_token reads .env", got == env_tok)
+        got = find_token(os.path.relpath(d2, home))
+        check("find_token survives junk/utf-16 .env", got == env_tok)
+        got = find_token(os.path.relpath(d3, home))
+        check("find_token token.txt fallback", got == txt_tok)
+        got = find_token(os.path.relpath(d4, home))
+        check("find_token empty dir -> None", got is None)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
     print("api helpers:")
     ok, err = tg("000000:fake_token_for_selftest", "getMe")
     check("tg() fails cleanly on bad token", ok is False and isinstance(err, str))
@@ -862,7 +907,8 @@ def cmd_selftest():
     if failures:
         print("SELFTEST FAILED: %d check(s): %s" % (len(failures), ", ".join(failures)))
         return 1
-    print("SELFTEST PASSED — db, codes, referrals, card, captions, channel cfg.")
+    print("SELFTEST PASSED — db, codes, referrals, card, captions, channel"
+          " cfg, find_token.")
     return 0
 
 

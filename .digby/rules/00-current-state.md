@@ -26,6 +26,15 @@ with `/crew /invite /team /ranks /share` + shared referral db `~/.copper/growth.
 `copper-mkt-post.sh` (timed channel posts from `~/twin-posts`, default every 6h — 1440 = nightly). Full guide:
 `growth/README.md`.
 
+**Phone-surfaced hotfix 2026-12-09 (same session):** first real phone run
+exposed two container-blind bugs — `find_token` searched a str pattern over
+bytes (killed `polish`; would have killed the poster's first real post) and
+the selftest's channel-omission check trusted ambient config from
+`~/.copper/mkt.json`. Both fixed; selftest now 42 checks incl. real token
+files. Phone update: `git -C ~/twin-studio pull -q && bash
+~/twin-studio/growth/copper-mkt-setup.sh` (no CHANNEL = leaves mkt.json
+alone), then `copper crew` + `polish`.
+
 ## Owner's next steps (cannot be done from here)
 
 1. Set the channel: `CHANNEL_URL` in `index.html` (app button) AND
