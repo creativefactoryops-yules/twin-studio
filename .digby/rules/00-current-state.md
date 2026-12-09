@@ -17,33 +17,47 @@ append-only on main, archived under results/archive/, never truncated):
 
 ## Twin Studio — current phase
 
-**Growth pack landed 2026-12-04 (session 89d4ddc4).** The app now self-markets:
-share sheet with caption + `?ref=` invite link, corner mark on shared pics
-(toggle), crew chips linking the six live bots, channel button (hidden until
-`CHANNEL_URL` is set in `index.html` — the ONE open config). Phone-side pack
-in `growth/` for the Copper Army: `copper-mkt-setup.sh` (patches PTB v20 bots
-with `/crew /invite /team /ranks /share` + shared referral db `~/.copper/growth.db`),
-`copper-mkt-post.sh` (timed channel posts from `~/twin-posts`, default every 6h — 1440 = nightly). Full guide:
-`growth/README.md`.
+**Growth pack live since 2026-12-04 (session 89d4ddc4), hardened twice from
+real phone runs.** App self-markets (share sheet + `?ref=` link, studio mark,
+crew chips, channel button hidden until `CHANNEL_URL` in `index.html` — the
+ONE open config). Phone pack in `growth/`: `copper-mkt-setup.sh` (patches PTB
+v20 bots with `/crew /invite /team /ranks /share` + shared db
+`~/.copper/growth.db`), `copper-mkt-post.sh` (timed posts from `~/twin-posts`,
+default 6h), guide `growth/README.md`.
 
-**Phone-surfaced hotfix 2026-12-09 (same session):** first real phone run
-exposed two container-blind bugs — `find_token` searched a str pattern over
-bytes (killed `polish`; would have killed the poster's first real post) and
-the selftest's channel-omission check trusted ambient config from
-`~/.copper/mkt.json`. Both fixed; selftest now 42 checks incl. real token
-files. Phone update: `git -C ~/twin-studio pull -q && bash
-~/twin-studio/growth/copper-mkt-setup.sh` (no CHANNEL = leaves mkt.json
-alone), then `copper crew` + `polish`.
+**Hotfix 1 (2026-12-09, PR #3):** binary-safe `find_token` (killed `polish`),
+selftest config bleed. **Hotfix 2 (2026-12-09, PR #4): guards for the two
+traps the second phone paste exposed:** (a) the literal `@yourchannel`
+placeholder is refused everywhere — setup exits 1, flags a placeholder
+already inside `mkt.json`, `post`/`polish` treat it as unset and say so
+(her mkt.json actually held it); (b) setup warns when patched bot dirs have
+RUNNING processes (`copper crew` starts only down bots — her pids never
+changed across patches, so the layer was on disk but never live) and prints
+the exact `kill <pids> && copper crew`. Selftest now 46 checks; fixture
+suite 29/29 (tmp, not committed).
+
+## Phone state (from the 2026-12-09 paste — the source of truth)
+
+- selftest 42→will be 46 after `git pull`; `polish` clean: 6 bots ALIVE,
+  moneybot + Versus DEAD (no @BotFather token).
+- bots PATCHED but still running pre-patch code (pids unchanged) — `/crew`
+  will NOT answer until they are killed + restarted.
+- `~/.copper/mkt.json` contains the placeholder `@yourchannel`.
+- poster running (pid 32110, every 360 min) — no restart needed, it
+  re-execs `post` per tick and will pick up the new module + refusal message.
 
 ## Owner's next steps (cannot be done from here)
 
-1. Set the channel: `CHANNEL_URL` in `index.html` (app button) AND
-   `~/.copper/mkt.json` on the phone (bots) — same channel.
-2. Add ONE bot as channel admin, then `copper-mkt-post.sh start 360`.
-3. Reissue moneybot + Versus tokens in @BotFather, then add them to `CREW` /
-   `TOKEN_DIRS` in `growth/copper_mkt.py`.
-4. Copy the three `growth/` files to the phone and run
-   `CHANNEL=@channel bash copper-mkt-setup.sh` → `copper crew` → `polish`.
+1. `git -C ~/twin-studio pull -q && bash ~/twin-studio/growth/copper-mkt-setup.sh`
+   — it will flag the placeholder + the running-old-code pids.
+2. Fix the channel (ONE line, real handle): `echo '{"channel": "@REAL"}' >
+   ~/.copper/mkt.json` — and the SAME channel in `CHANNEL_URL` in `index.html`.
+3. `kill <pids from the warning> && copper crew` — makes `/crew` live; then
+   `python3 ~/copper/copper_mkt.py polish`.
+4. Add ONE live bot as channel admin; drop pics in `~/twin-posts`; poster is
+   already running (pid 32110).
+5. Reissue moneybot + Versus tokens in @BotFather → `CREW`/`TOKEN_DIRS` in
+   `~/copper/copper_mkt.py`.
 
 ## Conventions
 
@@ -52,6 +66,8 @@ alone), then `copper crew` + `polish`.
 - Verify chain: `node growth/check_app.mjs` (typecheck) + `python3
   growth/copper_mkt.py selftest` (test) — see AGENTS.md Commands.
 - Vercel deploys on push to `main` (project `yules-twin-studio`).
+- `MKT_HOME=<dir>` env fixtures setup.sh for repo-side testing; module config
+  path is always the real `~/.copper/mkt.json` (clean it up after tests).
 
 ## Do not touch
 

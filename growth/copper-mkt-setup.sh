@@ -2,8 +2,11 @@
 # copper-mkt-setup — install the team marketing layer onto the Copper Army.
 #
 # usage:  bash copper-mkt-setup.sh                 (plain install)
-#         CHANNEL=@yourchannel bash copper-mkt-setup.sh   (install + channel)
+#         CHANNEL=@YOUR-REAL-CHANNEL bash copper-mkt-setup.sh   (install + channel)
 #         bash copper-mkt-setup.sh --revert        (undo every patch)
+#
+# the doc placeholder ("@yourchannel") is REFUSED as a channel value — it
+# once went verbatim into mkt.json and every timed post then failed quietly.
 #
 # what it does, in order:
 #   1. copies copper_mkt.py to ~/copper/           (the import home)
@@ -74,15 +77,34 @@ cp "$SRC/copper_mkt.py" "$MOD_DIR/copper_mkt.py"
 echo "installed module -> $MOD_DIR/copper_mkt.py"
 
 # --------------------------------------------------------------- 2. channel --
+# normalize the value the way copper_mkt.py does, then refuse the doc
+# placeholder: it reached a real phone as a literal and broke every post.
+_ch_norm="$(printf '%s' "${CHANNEL:-}" | tr '[:upper:]' '[:lower:]' \
+  | sed -e 's|^https\{0,1\}://||' -e 's|^t\.me/||' -e 's|^@||' -e 's|/*$||')"
+case "$_ch_norm" in
+  yourchannel|your-channel|your_channel|your-real-channel)
+    echo "CHANNEL='$CHANNEL' is the doc placeholder, not a real channel."
+    echo "get the real handle from Telegram (t.me/<name>), then rerun:"
+    echo "  CHANNEL=@<real-handle> bash copper-mkt-setup.sh"
+    echo "or set it later, one line (no rerun needed):"
+    echo '  echo '\''{"channel": "@<real-handle>"}'\'' > ~/.copper/mkt.json'
+    exit 1
+    ;;
+esac
 if [ -n "${CHANNEL:-}" ]; then
   mkdir -p "$H/.copper"
   printf '{"channel": "%s"}\n' "$CHANNEL" > "$H/.copper/mkt.json"
   echo "channel set     -> $H/.copper/mkt.json ($CHANNEL)"
+elif [ -f "$H/.copper/mkt.json" ] \
+   && grep -qiE '"channel"[[:space:]]*:[[:space:]]*"[^"]*your[-_]?(real[-_]?)?channel' "$H/.copper/mkt.json" 2>/dev/null; then
+  echo "channel config  -> STILL THE PLACEHOLDER in $H/.copper/mkt.json —"
+  echo "  timed posts refuse it. one line fixes it:"
+  echo '  echo '\''{"channel": "@<real-handle>"}'\'' > ~/.copper/mkt.json'
 elif [ -f "$H/.copper/mkt.json" ]; then
   echo "channel config  -> $H/.copper/mkt.json (already there)"
 else
   echo "channel config  -> not set. one line later, no rerun needed:"
-  echo '  echo '\''{"channel": "@yourchannel"}'\'' > ~/.copper/mkt.json'
+  echo '  echo '\''{"channel": "@<real-handle>"}'\'' > ~/.copper/mkt.json'
 fi
 
 # ------------------------------------------------------------ 3. patch bots --
@@ -155,12 +177,43 @@ if [ $rc -ne 0 ]; then
   exit $rc
 fi
 
+# ------------------------------------- 3b. running bots still on the old code --
+# a patch changes the file on disk only; a bot that is ALREADY running keeps
+# the old code until it restarts (and `copper crew` starts only bots that are
+# down). that bit us once: pids identical before and after setup, logs said
+# PATCHED, /crew answered nothing. best-effort warn + the exact restart line.
+RUN_PIDS=""; RUN_LABELS=""
+if command -v pgrep >/dev/null 2>&1; then
+  while IFS='|' read -r label rel scr; do
+    [ -n "$label" ] || continue
+    f="$H/$rel/$scr"
+    [ -f "$f" ] || continue
+    grep -q copper_mkt "$f" 2>/dev/null || continue       # only patched bots
+    p="$(pgrep -f "$f" 2>/dev/null | tr '\n' ' ')"; p="${p% }"
+    [ -n "$p" ] || continue
+    RUN_PIDS="$RUN_PIDS $p"
+    RUN_LABELS="$RUN_LABELS $label"
+  done <<EOF
+$BOTS
+EOF
+fi
+if [ -n "$RUN_PIDS" ]; then
+  echo ""
+  echo "--- WARNING:$RUN_LABELS still run the OLD code — the patch is on disk"
+  echo "    only until they restart. make the layer live:"
+  echo "    kill$RUN_PIDS && copper crew"
+fi
+
 # --------------------------------------------------------------- 4. selftest --
 echo "--- offline selftest ---"
 if python3 "$MOD_DIR/copper_mkt.py" selftest; then
   echo "=== setup done ==="
   echo "next:"
-  echo "  1. copper crew                      # restart bots with the layer"
+  if [ -n "$RUN_PIDS" ]; then
+    echo "  1. kill$RUN_PIDS && copper crew    # the running ones had OLD code"
+  else
+    echo "  1. copper crew                      # start the bots with the layer"
+  fi
   echo "  2. python3 ~/copper/copper_mkt.py polish     # directory marketing"
   echo "  3. bash copper-mkt-post.sh start     # timed channel posts (every 6h; 1440 = nightly)"
   echo "     (after adding one bot as channel admin — see growth/README.md)"

@@ -45,8 +45,11 @@ from html import escape as html_escape
 
 # ---------------------------------------------------------------- config ----
 # The channel is the ONE thing this file cannot guess. Set it either here,
-# or in ~/.copper/mkt.json  {"channel": "@yourchannel"}  (written by
-# copper-mkt-setup.sh when you run it as:  CHANNEL=@yourchannel bash ...)
+# or in ~/.copper/mkt.json  {"channel": "@YOUR-REAL-CHANNEL"}  (written by
+# copper-mkt-setup.sh when you run it as:  CHANNEL=@YOUR-REAL-CHANNEL bash ...)
+# The doc-style placeholder ("@yourchannel" etc.) is refused everywhere: it
+# once shipped verbatim to a real mkt.json and every timed post then aimed
+# at a channel that does not exist.
 CHANNEL = ""
 APP_URL = "https://yules-twin-studio.vercel.app"
 APP_NAME = "Twin Studio"
@@ -112,10 +115,28 @@ def _load_overrides():
 _load_overrides()
 
 
+_PLACEHOLDER_CHANNELS = {"yourchannel", "your-channel", "your_channel",
+                         "your-real-channel"}
+
+
+def channel_is_placeholder(c):
+    """True for the doc-style placeholder the old examples taught verbatim.
+
+    It reached a real phone: setup wrote CHANNEL=@yourchannel into mkt.json,
+    and every poster tick then aimed at a channel that does not exist.
+    Callers treat it exactly like unset.
+    """
+    n = (c or "").strip().lstrip("@").lower()
+    for p in ("https://", "http://", "t.me/"):
+        if n.startswith(p):
+            n = n[len(p):]
+    return n.rstrip("/") in _PLACEHOLDER_CHANNELS
+
+
 def channel_url():
     """@name / t.me link / empty -> https://t.me/name or ''."""
     c = (CHANNEL or "").strip()
-    if not c:
+    if not c or channel_is_placeholder(c):
         return ""
     c = c.lstrip("@")
     if c.startswith("http"):
@@ -127,6 +148,8 @@ def channel_url():
 
 def channel_name():
     c = (CHANNEL or "").strip()
+    if channel_is_placeholder(c):
+        return ""
     if c.startswith("http"):
         return c.rstrip("/").rsplit("/", 1)[-1]
     return c.lstrip("@")
@@ -767,6 +790,13 @@ def cmd_selftest():
     check("channel_url bare link", channel_url() == "https://t.me/yules")
     CHANNEL = ""
     check("channel_url empty", channel_url() == "")
+    CHANNEL = "@yourchannel"
+    check("channel_url placeholder -> unset", channel_url() == "")
+    check("channel_name placeholder -> ''", channel_name() == "")
+    card_pl = team_card("Honey_dripbot")
+    check("card omits channel on placeholder", "channel" not in card_pl)
+    CHANNEL = "https://t.me/yourchannel"
+    check("channel_url placeholder (t.me form)", channel_url() == "")
     CHANNEL = old
 
     print("attach:")
@@ -938,7 +968,12 @@ def cmd_stats():
 def cmd_polish(merge=True):
     """market every bot inside Telegram itself: profile text + command list."""
     print("=== copper-mkt polish — directory self-marketing ===")
-    if not channel_url():
+    if channel_is_placeholder(CHANNEL or ""):
+        print("note: CHANNEL is still the doc placeholder (@yourchannel) — no"
+              " channel line went into any profile. one line fixes it:\n"
+              '  echo \'{"channel": "@YOUR-REAL-CHANNEL"}\' > ~/.copper/mkt.json\n'
+              "then rerun polish.")
+    elif not channel_url():
         print("note: CHANNEL is not set — profile text goes out without a"
               " channel line. set it in ~/.copper/mkt.json or the CHANNEL"
               " constant, then rerun.")
@@ -995,9 +1030,16 @@ def cmd_polish(merge=True):
 
 def cmd_post(folder, bot_label=None, repeat=False):
     """post one unseen image from `folder` to the channel."""
+    if channel_is_placeholder(CHANNEL or ""):
+        print("CHANNEL is still the doc placeholder (@yourchannel) — that is"
+              " not a real channel; nothing was posted. one line fixes it:\n"
+              '  echo \'{"channel": "@YOUR-REAL-CHANNEL"}\' > ~/.copper/mkt.json\n'
+              "then add ONE of your bots as admin in the channel settings"
+              " (Manage Channel -> Administrators -> Add Bot).")
+        return 2
     if not channel_url():
         print("CHANNEL is not set. one line fixes it:\n"
-              '  echo \'{"channel": "@yourchannel"}\' > ~/.copper/mkt.json\n'
+              '  echo \'{"channel": "@YOUR-REAL-CHANNEL"}\' > ~/.copper/mkt.json\n'
               "then add ONE of your bots as admin in the channel settings"
               " (Manage Channel -> Administrators -> Add Bot).")
         return 2
