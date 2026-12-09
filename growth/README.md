@@ -97,10 +97,12 @@ yourself. The db is per-phone (no server), so counts are the phone's truth.
 ## Honest limits
 
 - The phone half is **verified against PTB-faithful stubs, offline**:
-  `selftest` (36 checks — codes, db, referrals, cards, captions, and a full
-  drive of the /start deep-link handler, including the pre-initialize
-  failure mode where a real bot's username/token raise before
-  `run_polling`) runs green anywhere; the patcher was verified against
+  `selftest` (42 checks — codes, db, referrals, cards, captions, token
+  reads from real `.env`/`token.txt` fixtures on disk, and a full drive
+  of the /start deep-link handler, including the pre-initialize failure
+  mode where a real bot's username/token raise before `run_polling`)
+  runs green anywhere — including with a real `~/.copper/mkt.json`
+  present (channel set or not); the patcher was verified against
   fixture bots (patch, idempotent re-run, revert, auto-revert). Nothing
   here has talked to Telegram from the repo — that happens on your phone
   at `copper crew` / `polish` / `post`.
