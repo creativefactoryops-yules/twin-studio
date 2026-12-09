@@ -29,6 +29,7 @@ Static single-file app (`index.html`, vanilla JS, no CDN deps) + one Vercel serv
 Dev:       python3 -m http.server 4173        (then open index.html)
 Typecheck: node growth/check_app.mjs          (inline JS parse + id cross-check)
 Test:      python3 growth/copper_mkt.py selftest
+API gate:  node growth/check_cf_img2img.mjs    (drives api/cf-img2img.js end-to-end against a fake Cloudflare upstream)
 Lint:      none (no linter configured)
 Build:     none (static; Vercel deploys on push to main)
 ```

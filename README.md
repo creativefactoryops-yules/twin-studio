@@ -14,7 +14,7 @@ Single-file static app (`index.html`, vanilla JS, no CDN deps) + one Vercel serv
 
 ## Engines
 
-- **Cloudflare (default):** the app calls `/api/cf-img2img` on this same Vercel project, which calls Cloudflare Workers AI (SDXL img2img) with the token from Vercel env vars. Free tier, about 200 pics a day. The model (SDXL) is scheduled for retirement on Nov 20, 2026 — it works until then; swap the `MODEL` constant in `api/cf-img2img.js` when it goes.
+- **Cloudflare (default):** the app calls `/api/cf-img2img` on this same Vercel project, which calls Cloudflare Workers AI with the token from Vercel env vars. The SDXL model was retired by Cloudflare on Nov 20, 2026 (its id 410s since), so the function now runs `@cf/black-forest-labs/flux-2-klein-9b` — Cloudflare's documented replacement, a reference-image edit model (prompt + photo in, image out; the photo is sent at ≤512px, the model's reference size). Klein is priced in Workers AI neurons (1,363.64 per first megapixel + 181.82 per input-image megapixel) and the free 10,000 neurons a day still apply — roughly 7 free images a day, then a paid plan is needed. If Cloudflare moves the model again, set `CF_IMG2IMG_MODEL` in Vercel env — no code change. `GET /api/cf-img2img` is a health read: it reports whether the function is configured and whether the model is in Cloudflare's catalogue (never runs a generation).
 - **Gemini (backup):** calls `gemini-2.5-flash-image:generateContent` direct from the browser with the key you paste in. Free-tier image quota is 0 for the keys tested (two keys, both HTTP 429 limit 0) — so Gemini is the backup, not the main engine.
 
 ## Cloudflare setup (one time, by hand)
@@ -22,7 +22,7 @@ Single-file static app (`index.html`, vanilla JS, no CDN deps) + one Vercel serv
 1. Free Cloudflare account at dash.cloudflare.com (no card).
 2. API token: My Profile → API Tokens → Create Token → Workers AI template (or custom: Account / Workers AI / Edit). Copy the token.
 3. Account ID: on the Cloudflare dashboard, right sidebar.
-4. In Vercel (project yules-twin-studio → Settings → Environment Variables, Production): add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. Redeploy (Deployments → ⋯ → Redeploy, or push).
+4. In Vercel (project yules-twin-studio → Settings → Environment Variables, Production): add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. Optional: `CF_IMG2IMG_MODEL` to override the image model id (defaults to `@cf/black-forest-labs/flux-2-klein-9b`). Redeploy (Deployments → ⋯ → Redeploy, or push).
 5. In the app, pick the Cloudflare engine and generate. Until the token is set, the app says plainly "Cloudflare is not connected yet."
 
 ## Deploy
