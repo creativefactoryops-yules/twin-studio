@@ -67,6 +67,7 @@ async function call(method, body, extraEnv = {}, clearEnv = []) {
 const seen = { lastRun: null, runCount: 0, bucketHits: 0 };
 // png-bytes | json-b64 | json-url | json-dead-url | error-envelope-200 |
 // hex-id-200 | docs-url-200 | empty-200 | gone-410 | no-such-400 |
+// not-found-404 | invalid-model-400 | img-format-400 | model-temp-400 |
 // input-not-found-400 | unavailable-422 | error-500 | long-error-500
 let upstreamMode = "png-bytes";
 // lists-model | lists-by-name | empty | opaque | forbidden
@@ -140,6 +141,22 @@ const upstream = http.createServer((req, res) => {
       if (upstreamMode === "no-such-400") {
         res.writeHead(400, { "content-type": "application/json" });
         return res.end(JSON.stringify({ success: false, errors: [{ code: 4002, message: "No such model: unknown-id" }] }));
+      }
+      if (upstreamMode === "not-found-404") {
+        res.writeHead(404, { "content-type": "text/plain" });
+        return res.end("Not Found");
+      }
+      if (upstreamMode === "invalid-model-400") {
+        res.writeHead(400, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ success: false, errors: [{ code: 4005, message: "invalid model id supplied" }] }));
+      }
+      if (upstreamMode === "img-format-400") {
+        res.writeHead(400, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ success: false, errors: [{ code: 4006, message: "unsupported image format for model" }] }));
+      }
+      if (upstreamMode === "model-temp-400") {
+        res.writeHead(400, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ success: false, errors: [{ code: 4007, message: "the model is temporarily unavailable, retry later" }] }));
       }
       if (upstreamMode === "input-not-found-400") {
         res.writeHead(400, { "content-type": "application/json" });
@@ -271,6 +288,27 @@ try {
   r = await call("POST", REQ, CFG);
   report("unknown model (upstream 400 'No such model') -> 502 model-unavailable",
     r.status === 502 && r.body.error === "model-unavailable", JSON.stringify(r.body));
+
+  upstreamMode = "not-found-404";
+  r = await call("POST", REQ, CFG);
+  report("unknown model (bare upstream 404, no model text) -> 502 model-unavailable (status-based)",
+    r.status === 502 && r.body.error === "model-unavailable" &&
+    r.body.model === "@cf/black-forest-labs/flux-2-klein-9b" && r.body.message === "HTTP 404", JSON.stringify(r.body));
+
+  upstreamMode = "invalid-model-400";
+  r = await call("POST", REQ, CFG);
+  report("invalid model id (400 'invalid model id supplied') -> 502 model-unavailable",
+    r.status === 502 && r.body.error === "model-unavailable", JSON.stringify(r.body));
+
+  upstreamMode = "img-format-400";
+  r = await call("POST", REQ, CFG);
+  report("input error (400 'unsupported image format for model') -> plain 400 pass-through, NOT model-unavailable",
+    r.status === 400 && r.body.error === "cloudflare-error" && /image format/i.test(r.body.message), JSON.stringify(r.body));
+
+  upstreamMode = "model-temp-400";
+  r = await call("POST", REQ, CFG);
+  report("transient error (400 'model is temporarily unavailable, retry later') -> plain 400 pass-through, NOT model-unavailable",
+    r.status === 400 && r.body.error === "cloudflare-error" && /temporarily unavailable/i.test(r.body.message), JSON.stringify(r.body));
 
   upstreamMode = "input-not-found-400";
   r = await call("POST", REQ, CFG);

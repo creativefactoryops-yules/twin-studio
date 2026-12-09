@@ -290,12 +290,17 @@ module.exports = async (req, res) => {
       } catch (e) {}
       // Distinct failure mode for an unknown/removed model id (the retired-SDXL
       // symptom: 410 Gone). 404/410 are always it; 400/422 only when the
-      // provider's own text is actually about the model — an error about an
-      // input image or a temporarily unavailable service stays a plain
-      // cloudflare-error pass-through.
+      // provider's own text is actually about the MODEL being gone — the phrase
+      // must name the model as its subject, and neither a transient condition
+      // ("the model is temporarily unavailable, retry later") nor an input
+      // error ("unsupported image format for model") may claim it: those stay
+      // plain cloudflare-error pass-throughs.
+      const text = raw + " " + detail;
+      const modelGone = /(?:no such|unknown|unsupported|invalid|non[- ]?existent|not found) model(?:\s+(?:id|name))?|model (?:was |is |has been )?(?:deprecated|retired|removed|gone|not found|not served|no longer (?:served|available|supported))|model (?:id|name) (?:is )?(?:invalid|unknown|not found)/i;
+      const transient = /temporar|retry|try again|rate limit|too many|timeout|timed out|overload|capacity|maintenance|busy|queue/i;
+      const inputError = /image|format|prompt|input|parameter|field|dimension|mime|byte|base64|b64/i;
       const modelMissing = r.status === 404 || r.status === 410 ||
-        ((r.status === 400 || r.status === 422) &&
-          /(?:no such|unknown|unsupported|invalid)[^.]{0,30}model|model[^.;]{0,80}(?:deprecat|retir|remov|not found|unavailab|no longer)/i.test(raw + " " + detail));
+        ((r.status === 400 || r.status === 422) && modelGone.test(text) && !transient.test(text) && !inputError.test(text));
       if (modelMissing) {
         return res.status(502).json({ error: "model-unavailable", model: MODEL, message: String(detail).slice(0, 400) });
       }
