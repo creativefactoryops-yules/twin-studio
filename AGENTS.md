@@ -10,8 +10,8 @@
 
 ## Overview
 
-A single-file static app plus a Vercel serverless function: Yules's AI twin, for pics, try-ons, and fun (non-explicit only). Self-markets through the `growth/` pack.
-Stack: **vanilla JS (no CDN deps) · one zero-dependency Node Vercel function · stdlib-only Python 3 growth pack**
+A single-file static app plus a Vercel serverless function: Yules's AI twin, for pics, try-ons, and fun (non-explicit only). Self-markets through the growth layer in `index.html`; the phone-side crew tooling lives in the private `creativefactoryops-yules/copper-crew` repo.
+Stack: **vanilla JS (no CDN deps) · one zero-dependency Node Vercel function**
 
 ## Environment
 
@@ -23,12 +23,12 @@ Stack: **vanilla JS (no CDN deps) · one zero-dependency Node Vercel function ·
 
 ## Commands
 
-Static single-file app (`index.html`, vanilla JS, no CDN deps) + one Vercel serverless function (`api/cf-img2img.js`) + a stdlib-only Python growth pack (`growth/`).
+Static single-file app (`index.html`, vanilla JS, no CDN deps) + one Vercel serverless function (`api/cf-img2img.js`) + the app gate `growth/check_app.mjs`.
 
 ```
 Dev:       python3 -m http.server 4173        (then open index.html)
 Typecheck: node growth/check_app.mjs          (inline JS parse + id cross-check)
-Test:      python3 growth/copper_mkt.py selftest
+Test:      none (the crew selftest lives in the copper-crew repo)
 Lint:      none (no linter configured)
 Build:     none (static; Vercel deploys on push to main)
 ```

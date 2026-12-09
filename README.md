@@ -31,9 +31,8 @@ Vercel project `yules-twin-studio`, production domain https://yules-twin-studio.
 
 ## Growth pack — the bots market themselves
 
-`growth/` holds the self-marketing layer for the Copper Army (the Telegram bots) plus the app-side growth loop already in `index.html`:
+The app-side growth loop lives in `index.html`: share button with caption + invite link, corner mark on shared pics, `?ref=` codes, crew chips, and a channel button that appears once `CHANNEL_URL` is set there.
 
-- **app side (live on merge):** share button with caption + invite link, corner mark on shared pics, `?ref=` codes, crew chips, a channel button that appears once `CHANNEL_URL` is set in `index.html`.
-- **phone side (paste onto Termux):** `copper-mkt-setup.sh` patches every python-telegram-bot v20 bot with `/crew /invite /team /ranks /share` and a shared referral db (one team, every bot counts your invites); `python3 ~/copper/copper_mkt.py polish` markets the bots inside Telegram's directory; `copper-mkt-post.sh` posts pics to the channel on a timer (default every 6h, `1440` = nightly).
+The phone-side tooling for the Copper Army (the Telegram bots) lives in its own private repo: **`creativefactoryops-yules/copper-crew`** — `copper-mkt-setup.sh` patches every python-telegram-bot v20 bot with `/crew /invite /team /ranks /share` and a shared referral db (one team, every bot counts your invites); `python3 ~/copper/copper_mkt.py polish` markets the bots inside Telegram's directory; `copper-mkt-post.sh` posts pics to the channel on a timer (default every 6h, `1440` = nightly). Clone it anywhere on the phone — the scripts are path-independent.
 
-Full setup, one-time steps and honest limits: `growth/README.md`.
+`growth/check_app.mjs` stays here as the app gate (inline JS parses, every id exists, growth wiring present). Full phone-side setup, one-time steps and honest limits: the copper-crew repo's `README.md`.

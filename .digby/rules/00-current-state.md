@@ -20,10 +20,11 @@ append-only on main, archived under results/archive/, never truncated):
 **Growth pack live since 2026-12-04 (session 89d4ddc4), hardened twice from
 real phone runs.** App self-markets (share sheet + `?ref=` link, studio mark,
 crew chips, channel button hidden until `CHANNEL_URL` in `index.html` — the
-ONE open config). Phone pack in `growth/`: `copper-mkt-setup.sh` (patches PTB
-v20 bots with `/crew /invite /team /ranks /share` + shared db
-`~/.copper/growth.db`), `copper-mkt-post.sh` (timed posts from `~/twin-posts`,
-default 6h), guide `growth/README.md`.
+ONE open config). **Phone pack SPLIT OUT (2026-12-09) to the private repo
+`creativefactoryops-yules/copper-crew`** — `copper_mkt.py`,
+`copper-mkt-setup.sh`, `copper-mkt-post.sh` + guide at the repo ROOT,
+path-independent (clone anywhere; selftest 57/57 + `bash -n` verified
+there). `growth/` here keeps only `check_app.mjs`, the app gate.
 
 **Hotfix 1 (2026-12-09, PR #3):** binary-safe `find_token` (killed `polish`),
 selftest config bleed. **Hotfix 2 (2026-12-09, PR #4): guards for the two
@@ -52,13 +53,20 @@ no longer false-positives as placeholder. Selftest 58 checks; probe 40/40
 - bots PATCHED but still running pre-patch code (pids unchanged) — `/crew`
   will NOT answer until they are killed + restarted.
 - `~/.copper/mkt.json` contains the placeholder `@yourchannel`.
-- poster running (pid 32110, every 360 min) — no restart needed, it
-  re-execs `post` per tick and will pick up the new module + refusal message.
+- poster running (pid 32110, every 360 min) from the OLD path
+  `~/twin-studio/growth/` — pre-split paste; the migration below stops it
+  and restarts it from `~/copper-crew` BEFORE the twin-studio pull.
 
 ## Owner's next steps (cannot be done from here)
 
-1. `git -C ~/twin-studio pull -q && bash ~/twin-studio/growth/copper-mkt-setup.sh`
-   — it will flag the placeholder + the running-old-code pids.
+1. Migrate the phone to the new repo (order matters — the poster must be
+   re-pointed BEFORE the twin-studio pull that deletes `growth/`):
+   `git clone https://github.com/creativefactoryops-yules/copper-crew.git
+   ~/copper-crew` (private — GitHub username + PAT), `bash
+   ~/twin-studio/growth/copper-mkt-post.sh stop`, `bash
+   ~/copper-crew/copper-mkt-post.sh start 360`, THEN `git -C ~/twin-studio
+   pull`. `bash ~/copper-crew/copper-mkt-setup.sh` re-run is idempotent
+   (module unchanged) — it will flag the placeholder + running-old-code pids.
 2. Fix the channel (ONE line, real handle): `echo '{"channel": "@REAL"}' >
    ~/.copper/mkt.json` — and the SAME channel in `CHANNEL_URL` in `index.html`.
 3. `kill <pids from the warning> && copper crew` — makes `/crew` live; then
@@ -71,9 +79,10 @@ no longer false-positives as placeholder. Selftest 58 checks; probe 40/40
 ## Conventions
 
 - Stack: single-file vanilla-JS `index.html` + Vercel function `api/cf-img2img.js`
-  + stdlib-only Python in `growth/`. No CDNs, no npm deps.
-- Verify chain: `node growth/check_app.mjs` (typecheck) + `python3
-  growth/copper_mkt.py selftest` (test) — see AGENTS.md Commands.
+  + app gate `growth/check_app.mjs`. No CDNs, no npm deps; the phone-side
+  stdlib-only Python lives in `copper-crew`.
+- Verify chain: `node growth/check_app.mjs` (typecheck only — the crew
+  selftest moved to copper-crew) — see AGENTS.md Commands.
 - Vercel deploys on push to `main` (project `yules-twin-studio`).
 - `MKT_HOME=<dir>` env fixtures setup.sh for repo-side testing; module config
   path is always the real `~/.copper/mkt.json` (clean it up after tests).
@@ -81,5 +90,5 @@ no longer false-positives as placeholder. Selftest 58 checks; probe 40/40
 ## Do not touch
 
 - `api/cf-img2img.js` token handling / Vercel env conventions.
-- The bot patcher's auto-revert + backup behavior in `copper-mkt-setup.sh`
-  (it is the safety net for her live bots).
+- The bot patcher's auto-revert + backup behavior in copper-crew's
+  `copper-mkt-setup.sh` (it is the safety net for her live bots).
