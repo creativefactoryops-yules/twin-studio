@@ -119,6 +119,39 @@ _PLACEHOLDER_CHANNELS = {"yourchannel", "your-channel", "your_channel",
                          "your-real-channel"}
 
 
+def _channel_name_of(c):
+    """@x / t.me/x[/\u2026] / https://t.me/x[/\u2026] -> 'x' (case kept), else ''.
+
+    Invite-link forms (t.me/joinchat/\u2026, t.me/+\u2026) have no username half:
+    they return '' so callers can treat them as un-addressable by name.
+    """
+    n = (c or "").strip()
+    low = n.lower()
+    for p in ("https://", "http://"):
+        if low.startswith(p):
+            n = n[len(p):]
+            low = n.lower()
+            break
+    if low.startswith("t.me/"):
+        n = n[len("t.me/"):]
+        low = n.lower()
+        if low.startswith("+") or low.startswith("joinchat/"):
+            return ""
+    if not n:
+        return ""
+    return n.lstrip("@").split("/")[0]
+
+
+def _is_invite_link(c):
+    """t.me/joinchat/\u2026 or t.me/+\u2026 in any form — joins, never posts."""
+    n = (c or "").strip().lower()
+    for p in ("https://", "http://"):
+        if n.startswith(p):
+            n = n[len(p):]
+            break
+    return n.startswith(("t.me/joinchat/", "t.me/+", "joinchat/", "+"))
+
+
 def channel_is_placeholder(c):
     """True for the doc-style placeholder the old examples taught verbatim.
 
@@ -126,33 +159,49 @@ def channel_is_placeholder(c):
     and every poster tick then aimed at a channel that does not exist.
     Callers treat it exactly like unset.
     """
-    n = (c or "").strip().lstrip("@").lower()
-    for p in ("https://", "http://", "t.me/"):
-        if n.startswith(p):
-            n = n[len(p):]
-    return n.rstrip("/") in _PLACEHOLDER_CHANNELS
+    return _channel_name_of(c).lower() in _PLACEHOLDER_CHANNELS
 
 
 def channel_url():
-    """@name / t.me link / empty -> https://t.me/name or ''."""
+    """the link people open: https://t.me/name for username forms, a set
+    link (invite links included) verbatim, '' when unset or placeholder."""
     c = (CHANNEL or "").strip()
     if not c or channel_is_placeholder(c):
         return ""
-    c = c.lstrip("@")
-    if c.startswith("http"):
-        return c
-    if c.startswith("t.me/"):
-        return "https://" + c
-    return "https://t.me/" + c
+    if c.lower().startswith(("http://", "https://")):
+        return c                      # a link is a link — buttons open it
+    n = _channel_name_of(c)           # t.me/x, @x, bare x
+    if not n or n.lstrip("-").isdigit():
+        return ""                     # numeric ids have no public link
+    return "https://t.me/" + n
 
 
-def channel_name():
+def channel_chat_id():
+    """the chat_id the Bot API wants for the channel: @username, a numeric
+    id, or '' when nothing is addressable (unset / placeholder / invite-only
+    link / foreign URL).
+
+    A bare username is NOT a valid chat_id — Telegram answers "chat not
+    found" — so @name goes out with its @ restored. Private channels are
+    addressable only by their numeric -100\u2026 id (paste it as CHANNEL);
+    invite links can be joined, never posted to.
+    """
     c = (CHANNEL or "").strip()
-    if channel_is_placeholder(c):
+    if not c or channel_is_placeholder(c) or _is_invite_link(c):
         return ""
-    if c.startswith("http"):
-        return c.rstrip("/").rsplit("/", 1)[-1]
-    return c.lstrip("@")
+    low = c.lower()
+    if low.startswith(("http://", "https://")):
+        rest = c.split("://", 1)[1]
+        if not rest.lower().startswith("t.me/"):
+            return ""                 # foreign URL: no Telegram chat behind it
+        n = rest[len("t.me/"):].lstrip("@").split("/")[0]
+    else:
+        n = _channel_name_of(c)
+    if not n:
+        return ""
+    if n.lstrip("-").isdigit():
+        return n                      # numeric id (private channel/group)
+    return "@" + n
 
 # ------------------------------------------------------------------ logging --
 def log(msg):
@@ -784,19 +833,30 @@ def cmd_selftest():
     old = CHANNEL
     CHANNEL = "@yules"
     check("channel_url @name", channel_url() == "https://t.me/yules")
+    check("chat_id @name", channel_chat_id() == "@yules")
     CHANNEL = "https://t.me/yules"
     check("channel_url http passthrough", channel_url() == "https://t.me/yules")
+    check("chat_id from full url", channel_chat_id() == "@yules")
     CHANNEL = "t.me/yules"
     check("channel_url bare link", channel_url() == "https://t.me/yules")
+    check("chat_id from t.me link", channel_chat_id() == "@yules")
+    CHANNEL = "-1001234567890"
+    check("chat_id numeric passthrough", channel_chat_id() == "-1001234567890")
+    check("numeric id has no public url", channel_url() == "")
+    CHANNEL = "https://t.me/+AbCdEf"
+    check("invite link kept as url", channel_url() == "https://t.me/+AbCdEf")
+    check("chat_id invite link -> ''", channel_chat_id() == "")
     CHANNEL = ""
     check("channel_url empty", channel_url() == "")
+    check("chat_id empty", channel_chat_id() == "")
     CHANNEL = "@yourchannel"
     check("channel_url placeholder -> unset", channel_url() == "")
-    check("channel_name placeholder -> ''", channel_name() == "")
+    check("chat_id placeholder -> ''", channel_chat_id() == "")
     card_pl = team_card("Honey_dripbot")
     check("card omits channel on placeholder", "channel" not in card_pl)
     CHANNEL = "https://t.me/yourchannel"
     check("channel_url placeholder (t.me form)", channel_url() == "")
+    check("chat_id placeholder (t.me form)", channel_chat_id() == "")
     CHANNEL = old
 
     print("attach:")
@@ -929,6 +989,54 @@ def cmd_selftest():
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
+    print("post send path (stubs — no network):")
+    import contextlib
+    import io
+    # rebind through globals(): a plain "tg_send_photo, tg, find_token = ..."
+    # assignment would make them LOCAL for this whole function and blow up
+    # the real find_token checks above with UnboundLocalError.
+    sent = {"n": 0, "chat_id": None}
+
+    def _fake_send(token, chat_id, photo_path, caption=""):
+        sent["n"] += 1
+        sent["chat_id"] = chat_id
+        return True, None
+
+    def _fake_tg(token, method, **params):
+        if method == "getMe":
+            return True, {"username": "Honey_dripbot"}
+        return True, {}
+
+    def _fake_find(rel_dir):
+        return "123456789:AAEselftest_fake_token"
+
+    _g = globals()
+    _old = (_g["tg_send_photo"], _g["tg"], _g["find_token"])
+    _g["tg_send_photo"], _g["tg"], _g["find_token"] = _fake_send, _fake_tg, _fake_find
+    try:
+        pdir = os.path.join(root, "pics")
+        os.makedirs(pdir, exist_ok=True)
+        with open(os.path.join(pdir, "a.jpg"), "wb") as fh:
+            fh.write(b"\xff\xd8\xff\xe0stub")
+        con.execute("DELETE FROM posts")
+        con.commit()
+        keep_ch = CHANNEL
+        CHANNEL = "@yules"
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = cmd_post(pdir)
+        check("cmd_post sends @name as chat_id",
+              rc == 0 and sent["chat_id"] == "@yules" and sent["n"] == 1,
+              "rc=%r chat_id=%r n=%r" % (rc, sent["chat_id"], sent["n"]))
+        check("cmd_post reports posted", "posted:" in buf.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc2 = cmd_post(pdir)
+        check("posted pic is marked seen",
+              rc2 == 0 and sent["n"] == 1, "rc=%r n=%r" % (rc2, sent["n"]))
+        CHANNEL = keep_ch
+    finally:
+        _g["tg_send_photo"], _g["tg"], _g["find_token"] = _old
+
     print("api helpers:")
     ok, err = tg("000000:fake_token_for_selftest", "getMe")
     check("tg() fails cleanly on bad token", ok is False and isinstance(err, str))
@@ -938,7 +1046,7 @@ def cmd_selftest():
         print("SELFTEST FAILED: %d check(s): %s" % (len(failures), ", ".join(failures)))
         return 1
     print("SELFTEST PASSED — db, codes, referrals, card, captions, channel"
-          " cfg, find_token.")
+          " cfg, find_token, post send.")
     return 0
 
 
@@ -1037,11 +1145,18 @@ def cmd_post(folder, bot_label=None, repeat=False):
               "then add ONE of your bots as admin in the channel settings"
               " (Manage Channel -> Administrators -> Add Bot).")
         return 2
-    if not channel_url():
-        print("CHANNEL is not set. one line fixes it:\n"
-              '  echo \'{"channel": "@YOUR-REAL-CHANNEL"}\' > ~/.copper/mkt.json\n'
-              "then add ONE of your bots as admin in the channel settings"
-              " (Manage Channel -> Administrators -> Add Bot).")
+    if not channel_chat_id():
+        if channel_url():
+            print("CHANNEL ('%s') is an invite link or non-Telegram URL —"
+                  " bots cannot post to those. either make the channel public"
+                  " (t.me/name) or paste its numeric id as CHANNEL in"
+                  " ~/.copper/mkt.json (channel -> Manage Channel ->"
+                  " Information)." % (CHANNEL or ""))
+        else:
+            print("CHANNEL is not set. one line fixes it:\n"
+                  '  echo \'{"channel": "@YOUR-REAL-CHANNEL"}\' > ~/.copper/mkt.json\n'
+                  "then add ONE of your bots as admin in the channel settings"
+                  " (Manage Channel -> Administrators -> Add Bot).")
         return 2
     if not os.path.isdir(folder):
         print("folder not found: %s" % folder)
@@ -1086,12 +1201,12 @@ def cmd_post(folder, bot_label=None, repeat=False):
                "one photo, one minute: %s" % APP_URL)
     if uname:
         caption += "\nvia @%s — /crew meets the whole crew." % uname
-    ok, err = tg_send_photo(tok, channel_name(), pick, caption)
+    ok, err = tg_send_photo(tok, channel_chat_id(), pick, caption)
     if ok:
         con.execute("INSERT OR REPLACE INTO posts(path,ts) VALUES(?,?)",
                     (pick, int(time.time())))
         con.commit()
-        print("posted: %s" % os.path.basename(pick))
+        print("posted: %s (to %s)" % (os.path.basename(pick), channel_chat_id()))
         return 0
     print("post failed: %s" % err)
     if "not a member" in str(err) or "chat not found" in str(err) or "admin" in str(err).lower():

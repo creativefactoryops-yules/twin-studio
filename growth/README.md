@@ -76,7 +76,11 @@ comes back.
 
 **3. grow the channel on a timer** (posts one unseen pic from `~/twin-posts`
 every 6h by default — `1440` makes it nightly; add ONE bot as channel admin
-first — channel → Manage Channel → Administrators → Add Bot):
+first — channel → Manage Channel → Administrators → Add Bot). The channel
+value is a public `@name` / `t.me/name` (or a private channel's numeric
+`-100…` id pasted as CHANNEL) — the poster addresses Telegram with the `@`
+restored, refuses invite links (`t.me/+…`, they can be joined, never posted
+to), and prints the fix instead of failing quietly:
 
 ```bash
 mkdir -p ~/twin-posts   # drop your favourite twin downloads here
@@ -106,10 +110,12 @@ yourself. The db is per-phone (no server), so counts are the phone's truth.
 ## Honest limits
 
 - The phone half is **verified against PTB-faithful stubs, offline**:
-  `selftest` (46 checks — codes, db, referrals, cards, captions, token
-  reads from real `.env`/`token.txt` fixtures on disk, and a full drive
+  `selftest` (58 checks — codes, db, referrals, cards, captions, token
+  reads from real `.env`/`token.txt` fixtures on disk, a full drive
   of the /start deep-link handler, including the pre-initialize failure
-  mode where a real bot's username/token raise before `run_polling`)
+  mode where a real bot's username/token raise before `run_polling`,
+  chat_id addressing for every channel spelling, and a stubbed-send drive
+  of `cmd_post` recording the exact chat_id that would reach Telegram)
   runs green anywhere — including with a real `~/.copper/mkt.json`
   present (channel set or not); the patcher was verified against
   fixture bots (patch, idempotent re-run, revert, auto-revert). Nothing
