@@ -42,12 +42,12 @@ sends `@name` (or the numeric `-100…` id for private channels, CHANNEL can
 be pasted as one) and refuses invite links with the fix; (D3) the last
 in-app placeholder example (`index.html` comment) de-taught; (D4) setup's
 existing-config check is module-normalized now — a real `@myyourchannel`
-no longer false-positives as placeholder. Selftest 58 checks; probe 40/40
+no longer false-positives as placeholder. Selftest 57 checks; probe 40/40
 (tmp, not committed).
 
 ## Phone state (from the 2026-12-09 paste — the source of truth)
 
-- selftest was 42 on her last paste (46 after PR #4; 58 after the next
+- selftest was 42 on her last paste (46 after PR #4; 57 after the next
   `git pull`, PR #5); `polish` clean: 6 bots ALIVE,
   moneybot + Versus DEAD (no @BotFather token).
 - bots PATCHED but still running pre-patch code (pids unchanged) — `/crew`
@@ -71,8 +71,9 @@ no longer false-positives as placeholder. Selftest 58 checks; probe 40/40
    ~/.copper/mkt.json` — and the SAME channel in `CHANNEL_URL` in `index.html`.
 3. `kill <pids from the warning> && copper crew` — makes `/crew` live; then
    `python3 ~/copper/copper_mkt.py polish`.
-4. Add ONE live bot as channel admin; drop pics in `~/twin-posts`; poster is
-   already running (pid 32110).
+4. Add ONE live bot as channel admin; drop pics in `~/twin-posts`. After
+   step 1 the poster runs from `~/copper-crew` (new pid — confirm with
+   `bash ~/copper-crew/copper-mkt-post.sh status`).
 5. Reissue moneybot + Versus tokens in @BotFather → `CREW`/`TOKEN_DIRS` in
    `~/copper/copper_mkt.py`.
 
