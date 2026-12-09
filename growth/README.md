@@ -24,7 +24,7 @@ channel ◀──timed posts── bots ──admin──▶ grows while you sle
 The channel line in `index.html` (search `CHANNEL_URL`):
 
 ```js
-var CHANNEL_URL = "";   // → "https://t.me/yourchannel"
+var CHANNEL_URL = "";   // → "https://t.me/YOUR-REAL-CHANNEL"
 ```
 
 ## Phone side — get it there, then 3 pastes
@@ -43,27 +43,36 @@ Then, with `~/twin-studio/growth/` in hand:
 **1. install + patch the bots** (adds `/crew /invite /team /ranks /share` +
 the referral catcher to every python-telegram-bot v20 bot; v13-style bots are
 reported, never touched; each patch is backed up and self-reverts on any
-syntax failure):
+syntax failure). The channel must be your REAL handle — the doc-style
+placeholder `@yourchannel` is refused by setup, by `post`, and by `polish`
+(it once shipped to `mkt.json` and every timed post failed quietly):
 
 ```bash
-CHANNEL=@yourchannel bash ~/twin-studio/growth/copper-mkt-setup.sh
+CHANNEL=@YOUR-REAL-CHANNEL bash ~/twin-studio/growth/copper-mkt-setup.sh
 ```
 
 No channel yet? Run it without `CHANNEL=` — everything else still works, and
 the one-line fix later is:
 
 ```bash
-echo '{"channel": "@yourchannel"}' > ~/.copper/mkt.json
+echo '{"channel": "@YOUR-REAL-CHANNEL"}' > ~/.copper/mkt.json
 ```
 
 **2. restart + market the bots inside Telegram itself** (profile text and
 command lists — what people see in search and before they press Start;
-existing commands are merged, never clobbered):
+existing commands are merged, never clobbered). **A patch changes the file
+on disk only** — a bot that is already running keeps the old code, and
+`copper crew` starts only bots that are down. If setup printed a
+`still run the OLD code` warning, kill those pids first:
 
 ```bash
-copper crew
+kill <pids from the warning> && copper crew   # only if bots were running
 python3 ~/copper/copper_mkt.py polish
 ```
+
+Then test IN TELEGRAM (not the Termux shell — `/crew` there is just a missing
+file): open any crew bot's chat and send `/crew` — the team card with buttons
+comes back.
 
 **3. grow the channel on a timer** (posts one unseen pic from `~/twin-posts`
 every 6h by default — `1440` makes it nightly; add ONE bot as channel admin
@@ -97,7 +106,7 @@ yourself. The db is per-phone (no server), so counts are the phone's truth.
 ## Honest limits
 
 - The phone half is **verified against PTB-faithful stubs, offline**:
-  `selftest` (42 checks — codes, db, referrals, cards, captions, token
+  `selftest` (46 checks — codes, db, referrals, cards, captions, token
   reads from real `.env`/`token.txt` fixtures on disk, and a full drive
   of the /start deep-link handler, including the pre-initialize failure
   mode where a real bot's username/token raise before `run_polling`)

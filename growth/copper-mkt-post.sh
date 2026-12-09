@@ -12,7 +12,9 @@
 # `start 360 --repeat` forgets the seen list and cycles again.
 #
 # one-time needs (see growth/README.md):
-#   - echo '{"channel": "@yourchannel"}' > ~/.copper/mkt.json
+#   - echo '{"channel": "@YOUR-REAL-CHANNEL"}' > ~/.copper/mkt.json
+#     (the doc placeholder "@yourchannel" is refused — `post` exits 2 with
+#      the fix, logged here, no pic burned)
 #   - add ONE of your bots as channel admin (Manage Channel -> Administrators)
 
 set -u
