@@ -33,12 +33,21 @@ already inside `mkt.json`, `post`/`polish` treat it as unset and say so
 (her mkt.json actually held it); (b) setup warns when patched bot dirs have
 RUNNING processes (`copper crew` starts only down bots — her pids never
 changed across patches, so the layer was on disk but never live) and prints
-the exact `kill <pids> && copper crew`. Selftest now 46 checks; fixture
-suite 29/29 (tmp, not committed).
+the exact `kill <pids> && copper crew`. **Hotfix 3 (2026-12-09, PR #5,
+review findings):** (D1) the poster sent `channel_name()` — a bare username
+is NOT a valid Bot API chat_id, so every timed post would have failed
+"chat not found" even with everything set right; `channel_chat_id()` now
+sends `@name` (or the numeric `-100…` id for private channels, CHANNEL can
+be pasted as one) and refuses invite links with the fix; (D3) the last
+in-app placeholder example (`index.html` comment) de-taught; (D4) setup's
+existing-config check is module-normalized now — a real `@myyourchannel`
+no longer false-positives as placeholder. Selftest 58 checks; probe 40/40
+(tmp, not committed).
 
 ## Phone state (from the 2026-12-09 paste — the source of truth)
 
-- selftest 42→will be 46 after `git pull`; `polish` clean: 6 bots ALIVE,
+- selftest was 42 on her last paste (46 after PR #4; 58 after the next
+  `git pull`, PR #5); `polish` clean: 6 bots ALIVE,
   moneybot + Versus DEAD (no @BotFather token).
 - bots PATCHED but still running pre-patch code (pids unchanged) — `/crew`
   will NOT answer until they are killed + restarted.

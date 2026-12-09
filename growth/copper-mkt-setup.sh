@@ -30,6 +30,35 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 MOD_DIR="$H/copper"
 MODE="${1:-install}"
 
+# exact-match placeholder check for an existing mkt.json — same
+# normalization as copper_mkt.py's channel_is_placeholder (keep the sets
+# in sync). A substring grep false-positives on real handles like
+# @myyourchannel, so we parse and normalize instead.
+is_placeholder_json() {
+  [ -f "$1" ] || return 1
+  python3 -c '
+import json, sys
+ch = ""
+try:
+    ch = (json.load(open(sys.argv[1])) or {}).get("channel") or ""
+except Exception:
+    pass
+n = ch.strip().lower()
+# strip prefixes repeatedly — https://t.me/x needs BOTH peeled (one pass
+# left "t.me" and real configs slipped past the check)
+again = True
+while again:
+    again = False
+    for p in ("https://", "http://", "t.me/"):
+        if n.startswith(p):
+            n = n[len(p):]
+            again = True
+n = n.lstrip("@").split("/")[0].rstrip("/")
+sys.exit(0 if n in {"yourchannel", "your-channel", "your_channel",
+                    "your-real-channel"} else 1)
+' "$1" 2>/dev/null
+}
+
 # label|dir|script — the crew's own list
 BOTS='Exec|assistant-bot|bot.py
 Dopey|dopey-bot|bot.py
@@ -80,7 +109,8 @@ echo "installed module -> $MOD_DIR/copper_mkt.py"
 # normalize the value the way copper_mkt.py does, then refuse the doc
 # placeholder: it reached a real phone as a literal and broke every post.
 _ch_norm="$(printf '%s' "${CHANNEL:-}" | tr '[:upper:]' '[:lower:]' \
-  | sed -e 's|^https\{0,1\}://||' -e 's|^t\.me/||' -e 's|^@||' -e 's|/*$||')"
+  | sed -e 's|^[a-z][a-z0-9+.-]*://||' -e 's|^t\.me/||' -e 's|^@||' \
+  | cut -d/ -f1)"
 case "$_ch_norm" in
   yourchannel|your-channel|your_channel|your-real-channel)
     echo "CHANNEL='$CHANNEL' is the doc placeholder, not a real channel."
@@ -95,8 +125,7 @@ if [ -n "${CHANNEL:-}" ]; then
   mkdir -p "$H/.copper"
   printf '{"channel": "%s"}\n' "$CHANNEL" > "$H/.copper/mkt.json"
   echo "channel set     -> $H/.copper/mkt.json ($CHANNEL)"
-elif [ -f "$H/.copper/mkt.json" ] \
-   && grep -qiE '"channel"[[:space:]]*:[[:space:]]*"[^"]*your[-_]?(real[-_]?)?channel' "$H/.copper/mkt.json" 2>/dev/null; then
+elif is_placeholder_json "$H/.copper/mkt.json"; then
   echo "channel config  -> STILL THE PLACEHOLDER in $H/.copper/mkt.json —"
   echo "  timed posts refuse it. one line fixes it:"
   echo '  echo '\''{"channel": "@<real-handle>"}'\'' > ~/.copper/mkt.json'
