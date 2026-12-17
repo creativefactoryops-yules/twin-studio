@@ -15,4 +15,4 @@ The phone-side Copper Crew tooling — `copper_mkt.py`, `copper-mkt-setup.sh`,
 2026-12-09: **https://github.com/creativefactoryops-yules/copper-crew**.
 Clone that repo anywhere on the phone; nothing in it assumes a path. The
 runtime homes are unchanged: `~/copper/copper_mkt.py` (installed module),
-`~/.copper/` (config + shared db), `~/twin-posts` (pics to post).
+`~/.copper/` (config + shared db).
