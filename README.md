@@ -31,7 +31,7 @@ Vercel project `yules-twin-studio`, production domain https://yules-twin-studio.
 
 ## Growth pack — the bots market themselves
 
-The app-side growth loop lives in `index.html`: share button with caption + invite link, corner mark on shared pics, `?ref=` codes, crew chips, and a channel button that appears once `CHANNEL_URL` is set there.
+The app-side growth loop lives in `index.html`: share button with caption + invite link, corner mark on shared pics, `?ref=` codes, crew chips, and the channel button — live at **https://t.me/forcebuildyou** (`@forcebuildyou`, `--force ./buildyou`: yules's build log — bots, builds, and experiments, shipped things only) via `CHANNEL_URL`. The share caption carries the channel link too.
 
 The phone-side tooling for the Copper Army (the Telegram bots) lives in its own private repo: **`creativefactoryops-yules/copper-crew`** — `copper-mkt-setup.sh` patches every python-telegram-bot v20 bot with `/crew /invite /team /ranks /share /sites` and a shared referral db (one team, every bot counts your invites); `python3 ~/copper/copper_mkt.py polish` markets the bots inside Telegram's directory; `copper-mkt-post.sh` advertises the whole portfolio on the channel on a timer — the next of 47 sites per tick, wrapping after the last (default every 6h, `1440` = nightly; `python3 ~/copper/copper_mkt.py pic <folder>` is the old photo poster); the bots also list every build with `/sites`. Clone it anywhere on the phone — the scripts are path-independent.
 
