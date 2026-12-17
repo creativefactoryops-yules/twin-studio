@@ -1,4 +1,4 @@
-# Session History — Bots Self-Market to Grow Channel · Inspect copper-crew for every Twin Studio
+# Session History — Bots Self-Market to Grow Channel · Commit, push, open+merge PR on copper-crew
 
 - Session id: 89d4ddc4-1a45-44b8-a896-e6ecbf464e91
 - Branch: digby/session-89d4ddc4
@@ -7,6 +7,8 @@
 
 ## Run journal (newest first)
 
+- Remove Twin Studio marketing from the Copper Army bot pack so it only promotes the 47-site portfolio and @forcebuildyou → Completed: copper-crew PR #4 merged to main (4df51e8) and twin-studio docs PR #14 merged (89b7658); selftest 79 checks PASS and verify typecheck passed.
+  Decisions: Strip APP_URL/APP_NAME/OWNER_NOTE and all twin-studio copy from copper_mkt.py, pointing cards, captions, polish text and ads at the portfolio hub + t.me/forcebuildyou; Delete the photo poster entirely (cmd_pic, tg_send_photo, posts table, pic subcommand, legacy post <folder>) rather than keep it; Update selftest to assert card/caption/ads carry no twin-studio link; Sync twin-studio docs to drop references to the deleted photo poster
 - Set the channel to --force ./buildyou (https://t.me/forcebuildyou) across the twin-studio app and copper-crew phone pack. → Completed: twin-studio PR #13 merged (def253b) and live at yules-twin-studio.vercel.app; copper-crew PR #3 merged (833bd1d) with DEFAULT_CHANNEL @forcebuildyou; no defects found.
   Decisions: Ignore placeholder/empty channel in ~/.copper/mkt.json so the default applies, while a real handle still overrides.; Removed stray __pycache__/ left in the copper-crew clone by the selftest run.
 - Provide a copy-paste Termux command block to install, patch, and start the copper-crew marketing bots and post a first ad. → Completed: delivered a self-contained bash block with a CH=CHANGE_ME guard, plus post-run verification commands; no execution results were reported.
@@ -20,16 +22,9 @@
 - Run `copper_mkt.py polish` and diagnose the setup failure on the user's phone. → Polish itself had already succeeded (6 bots ALIVE); the real failure was a missing ~/twin-studio folder so setup never ran. Repo main is at 4a53d9b and selftest passed.
   Decisions: Provide a combined paste block that clones twin-studio if absent, runs setup, writes mkt.json, then runs polish; Advise copying the numeric PIDs from setup's warning instead of the literal `kill <pids...>` placeholder
   Failures: ~/twin-studio folder missing on phone, so setup script never ran; Poster likely stopped due to the missing folder; Still needed: real channel handle, new moneybot and Versus tokens from @BotFather, one live bot added as channel admin
-- Pull twin-studio, run copper-mkt-setup, set channel config, restart copper crew, and polish. → Partial: audit found no defects; PR #5 work is on main and the latest phone paste was answered, but phone-side steps remain unverified since the phone is unreachable.
-  Decisions: Answered the latest paste with a corrected command block and made no repo changes this run.; Did not re-run the setup probe for the @myyourchannel false positive this time.
-  Failures: ~/twin-studio/growth is missing on the phone, so the repo needs cloning again before setup can run.; Channel in ~/.copper/mkt.json probably still reads @YOUR-REAL-CHANNEL (placeholder) and needs the real channel.
 
 ## Recent transcript (oldest first)
 
-assistant: **Bots Self-Market to Grow Channel · command run: all 5 steps done; 2 runs finished** **Done since the last update** - 2 runs finished - Opened 2 pull requests - Merged 2 pull requests - Made 2 commits and pushed them - …and 2 more items
-user: Welcome to Termux! Docs: https://termux.dev/docs Donate: https://termux.dev/donate Community: https://termux.dev/community Working with packages: - Search: pkg search <query> - Install: pkg install <package> - Upgrade: pkg upgrade Subscribing to additional repositories: - Root: pkg install root-repo - X11: pkg install x11-repo For fixing any repository issues, try 'termux-change-repo' command. Report issues at https://termux.dev/issues [ type "ember-help" for the EMBER command menu ] [ type "wh…
-assistant: The audit found no defects: the PR #5 work is on `main`, and the latest phone paste was answered. The phone-side steps remain unverified because I cannot reach the phone. - **Channel addressing:** the helper is `channel_chat_id()` at `growth/copper_mkt.py:179` (the plan called it `chat_id()`). Its forms and numeric passthrough were proven by the selftest and a stubbed-send probe in the 2026-12-09 07:09Z run, which recorded `@yules` as the chat id passed to the send. The selftest re-run just now…
-user: python3 ~/copper/copper_mkt.py polish
 assistant: `polish` already ran fine in your last paste (6 bots `ALIVE`). The thing that failed was the line before it: your phone has no `~/twin-studio` folder, so setup never ran. Repo side is current (main `4a53d9b`, selftest passed just now). Paste this whole block. Replace `@YOUR-REAL-CHANNEL` with your real channel handle first: ```bash [ -d ~/twin-studio ] && git -C ~/twin-studio pull -q || git clone https://github.com/creativefactoryops-yules/twin-studio.git ~/twin-studio bash ~/twin-studio/growth…
 user: Now what
 assistant: **Deliverable — the single paste block for the phone** (edit the `CH=` token on line 1 to your real channel handle; no angle-bracket placeholders anywhere, so a whole-block paste runs clean): ```bash CH='@PUT-YOUR-CHANNEL-HERE' # edit this ONE token to your real channel handle, then paste the whole block if [ "$CH" = "@PUT-YOUR-CHANNEL-HERE" ]; then echo "edit CH on line 1 first, then paste the block again"; else [ -d ~/copper-crew ] && git -C ~/copper-crew pull -q || git clone https://github.c…
@@ -45,4 +40,8 @@ assistant: Everything checks out — no defects to fix. One cleanup done: remove
 assistant: **Result: Bots Self-Market to Grow Channel · command run** **Deliverables** - [PR #13](https://github.com/creativefactoryops-yules/twin-studio/pull/13) Everything checks out — no defects to fix. One cleanup done: removed the `__pycache__/` left in the copper-crew clone by the selftest run (ignored by git; now 0 stray entries), and the twin-studio worktree is clean at `0a73e9d` (content-identical to merged `origin/main` `def253b`). **Deliverable** - **App (live)**: twin-studio PR #13 merged (`de…
 user: Do it for me
 user: No more twin just my portfolio and my telegram channel
-assistant: Now I'll edit copper-crew. First let me get exact snippets to replace safely. Now
+assistant: **Deliverable: the Copper Army bot pack now markets only your 47-site portfolio and @forcebuildyou — Twin Studio is gone from it.** **What changed (copper-crew PR #4, merged to main `4df51e8`)** - `copper_mkt.py`: removed `APP_URL` / `APP_NAME` / `OWNER_NOTE`, the `app_url` override in `_load_overrides()`, the "make your own AI twin" card line, the "make your twin" button, the twin share caption, and the twin polish copy. `/crew` card + buttons, `/share` caption, `polish` profile text and the p…
+assistant: **Result: Bots Self-Market to Grow Channel · Reply: Termux paste block (default channel** **Deliverables** - [PR #14](https://github.com/creativefactoryops-yules/twin-studio/pull/14) **Deliverable: the Copper Army bot pack now markets only your 47-site portfolio and @forcebuildyou — Twin Studio is gone from it.What changed (copper-crew PR #4, merged to main `4df51e8`)** - `copper_mkt.py`: removed `APP_URL` / `APP_NAME` / `OWNER_NOTE`, the `app_url` override in `_load_overrides()`, the "make you…
+user: Welcome to Termux! Docs: https://termux.dev/docs Donate: https://termux.dev/donate Community: https://termux.dev/community Working with packages: - Search: pkg search <query> - Install: pkg install <package> - Upgrade: pkg upgrade Subscribing to additional repositories: - Root: pkg install root-repo - X11: pkg install x11-repo For fixing any repository issues, try 'termux-change-repo' command. Report issues at https://termux.dev/issues [ type "ember-help" for the EMBER command menu ] [ type "wh…
+user: Do it for me
+assistant: 
