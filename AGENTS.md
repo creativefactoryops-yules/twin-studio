@@ -10,7 +10,7 @@
 
 ## Overview
 
-A single-file static app plus a Vercel serverless function: Yules's AI twin, for pics, try-ons, and fun (non-explicit only). Self-markets through the growth layer in `index.html`; the phone-side crew tooling lives in the private `creativefactoryops-yules/copper-crew` repo.
+A single-file static app plus a Vercel serverless function: Yules's AI twin, for pics, try-ons, and fun (non-explicit only). Self-markets through the growth layer in `index.html`; the phone-side crew tooling lives in the public `creativefactoryops-yules/copper-crew` repo.
 Stack: **vanilla JS (no CDN deps) · one zero-dependency Node Vercel function**
 
 ## Environment

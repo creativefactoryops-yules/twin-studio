@@ -11,8 +11,8 @@ node growth/check_app.mjs
 ```
 
 The phone-side Copper Crew tooling — `copper_mkt.py`, `copper-mkt-setup.sh`,
-`copper-mkt-post.sh` and the setup guide — moved to its own private repo on
-2026-12-09: **https://github.com/creativefactoryops-yules/copper-crew**.
+`copper-mkt-post.sh` and the setup guide — moved to its own public repo on
+2026-12-09 (public since 2026-12-17 — clone needs no credentials): **https://github.com/creativefactoryops-yules/copper-crew**.
 Clone that repo anywhere on the phone; nothing in it assumes a path. The
 runtime homes are unchanged: `~/copper/copper_mkt.py` (installed module),
 `~/.copper/` (config + shared db).
