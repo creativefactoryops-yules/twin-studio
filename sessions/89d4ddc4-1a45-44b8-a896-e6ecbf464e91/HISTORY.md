@@ -1,4 +1,4 @@
-# Session History — Bots Self-Market to Grow Channel · Verify phone-relevant facts: origin/main tree
+# Session History — Bots Self-Market to Grow Channel · Commit, push, docs-only PR, merge, confirm
 
 - Session id: 89d4ddc4-1a45-44b8-a896-e6ecbf464e91
 - Branch: digby/session-89d4ddc4
@@ -46,4 +46,4 @@ assistant: The audit found no defects: the PR #5 work is on `main`, and the late
 user: python3 ~/copper/copper_mkt.py polish
 assistant: `polish` already ran fine in your last paste (6 bots `ALIVE`). The thing that failed was the line before it: your phone has no `~/twin-studio` folder, so setup never ran. Repo side is current (main `4a53d9b`, selftest passed just now). Paste this whole block. Replace `@YOUR-REAL-CHANNEL` with your real channel handle first: ```bash [ -d ~/twin-studio ] && git -C ~/twin-studio pull -q || git clone https://github.com/creativefactoryops-yules/twin-studio.git ~/twin-studio bash ~/twin-studio/growth…
 user: Now what
-assistant: 
+assistant: Now the actual edit — rewriting the state file with the corrected diagnosis and next steps. File is 6,081 chars — over the 6,000 limit (injected cap). Trimming it down. The rules guard flagged the trimmed preamble. Restoring the original preamble verbatim (and keeping the body within 6,000 chars). Preamble restored verbatim (diff now only touches the body from line 17 on) and the file is 5,907 chars — under the cap. Committing the fix.
