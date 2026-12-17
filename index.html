@@ -128,9 +128,9 @@
       <div class="status" id="growStatus">your link rides in every share — friends who open it start from your code.</div>
     </div>
     <div style="flex:1 1 220px" id="channelBox" hidden>
-      <label>daily looks</label>
+      <label>the channel</label>
       <button class="ghost" id="channelBtn">join the channel</button>
-      <p class="hint" style="margin-top:8px">fresh twins and try-ons, posted by the crew.</p>
+      <p class="hint" style="margin-top:8px">yules's build log — bots, builds, and experiments. shipped things only.</p>
     </div>
   </div>
   <div class="group"><b>the crew</b> — tap to meet a bot; /invite in any of them runs the team counting</div>
@@ -153,9 +153,9 @@ var LS_KEY = "twin_gemini_key";
 var LS_PREFS = "twin_prefs";
 var IMAGE_MODEL = "gemini-2.5-flash-image";
 
-// ---- grow the crew ---- one-line config: set to "https://t.me/YOUR-REAL-CHANNEL"
-// and the channel button appears. the crew chips are the bots themselves.
-var CHANNEL_URL = "";
+// ---- grow the crew ---- the channel button appears when CHANNEL_URL is set.
+// the crew chips are the bots themselves.
+var CHANNEL_URL = "https://t.me/forcebuildyou";
 var CREW_LINKS = [["Exec","Execyulesbot"],["Dopey","Callmedopey_bot"],["Stheno","Stheno_witchbot"],["Honey","Honey_dripbot"],["BiaBlush","Bia_blush_bot"],["Whisper","Whisper_dollbot"]];
 var APP_URL = (location.protocol === "https:" || location.protocol === "http:") ? location.origin : "https://yules-twin-studio.vercel.app";
 var STAMP_URL = "yules-twin-studio.vercel.app";
@@ -449,7 +449,7 @@ function myRefCode(){
 function appLink(){ return APP_URL + "?ref=" + myRefCode(); }
 function shareCaption(){
   var s = "my AI twin — made in twin studio: " + appLink();
-  if(CHANNEL_URL){ s += "\nmore looks: " + CHANNEL_URL; }
+  if(CHANNEL_URL){ s += "\nmore builds: " + CHANNEL_URL; }
   return s;
 }
 function roundRect(ctx, x, y, w, h, r){
