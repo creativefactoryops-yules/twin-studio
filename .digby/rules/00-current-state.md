@@ -23,7 +23,7 @@ chips, channel button). **The channel is SET: `CHANNEL_URL` in `index.html`
 line 158 = https://t.me/forcebuildyou** (`@forcebuildyou` — "Yules's build
 log: bots, builds, and experiments from Creative Factory Studio. Shipped
 things only.") — the one open config is DONE; share captions carry it too.
-**Phone pack lives in the PRIVATE repo `creativefactoryops-yules/copper-crew`**
+**Phone pack lives in the PUBLIC repo `creativefactoryops-yules/copper-crew`**
 — main **`4df51e8`** (2026-12-17): `copper_mkt.py`, `copper-mkt-setup.sh`,
 `copper-mkt-post.sh` + README at repo root, path-independent. `growth/` here
 keeps only `check_app.mjs` + README.
@@ -56,8 +56,8 @@ swap of retired SDXL) is OPEN — separate thread, untouched.
 
 - `~/twin-studio` EXISTS and pulled clean. Its `growth/` scripts are GONE
   (moved to copper-crew). Setup runs only from the copper-crew clone.
-- **copper-crew was NOT cloned on the phone yet** (as of 12-14; private repo —
-  git asks for GitHub username + PAT with repo access).
+- **copper-crew NOT cloned on the phone yet** (12-14; 12-17 clone failed:
+  asked for a token → repo now **PUBLIC**, plain https works).
 - `~/.copper/mkt.json` holds the literal placeholder
   `{"channel": "@YOUR-REAL-CHANNEL"}` — with PR #3 it is ignored and the
   built-in `@forcebuildyou` applies (overwrite it to pin it).
@@ -72,7 +72,7 @@ swap of retired SDXL) is OPEN — separate thread, untouched.
 
 ## Owner's next steps (cannot be done from here)
 
-1. Clone/pull copper-crew (private — GitHub username + PAT):
+1. Clone/pull copper-crew (public — no credentials asked):
    `[ -d ~/copper-crew ] && git -C ~/copper-crew pull -q || git clone
    https://github.com/creativefactoryops-yules/copper-crew.git ~/copper-crew`
 2. `bash ~/copper-crew/copper-mkt-setup.sh` — installs module (`~/copper/`),
