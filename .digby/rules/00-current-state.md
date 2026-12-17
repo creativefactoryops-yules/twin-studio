@@ -33,7 +33,7 @@ channel poster `post` advertises the NEXT portfolio site per tick (walks all
 `python3 ~/copper/copper_mkt.py pic <folder>` (or legacy `post <folder>`).
 New bot command `/sites` lists every build (chunked <= 4096). `/crew` card +
 buttons, `/share` caption and `polish` description name the portfolio +
-today's featured build (rotates per bot per day). Selftest **76 checks**.
+today's featured build (rotates per bot per day). Selftest **75 checks**.
 
 Merged on main here: PR #3 binary-safe `find_token`, selftest config bleed ·
 PR #4 refuse the `@yourchannel` placeholder · PR #5 `channel_chat_id()` ·
@@ -66,7 +66,7 @@ swap of retired SDXL) is OPEN — separate thread, untouched.
    `[ -d ~/copper-crew ] && git -C ~/copper-crew pull -q || git clone
    https://github.com/creativefactoryops-yules/copper-crew.git ~/copper-crew`
 2. `bash ~/copper-crew/copper-mkt-setup.sh` — installs module (`~/copper/`),
-   flags the placeholder mkt.json, prints old-code pids, runs selftest (76).
+   flags the placeholder mkt.json, prints old-code pids, runs selftest (75).
 3. Real channel handle (ONE line, not the placeholder):
    `echo '{"channel": "@REAL_HANDLE"}' > ~/.copper/mkt.json`
 4. Make the patch live: `kill` the pids setup named (its warning prints the
