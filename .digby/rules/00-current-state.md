@@ -24,23 +24,28 @@ line 158 = https://t.me/forcebuildyou** (`@forcebuildyou` — "Yules's build
 log: bots, builds, and experiments from Creative Factory Studio. Shipped
 things only.") — the one open config is DONE; share captions carry it too.
 **Phone pack lives in the PRIVATE repo `creativefactoryops-yules/copper-crew`**
-— main **`833bd1d`** (2026-12-17): `copper_mkt.py`, `copper-mkt-setup.sh`,
+— main **`4df51e8`** (2026-12-17): `copper_mkt.py`, `copper-mkt-setup.sh`,
 `copper-mkt-post.sh` + README at repo root, path-independent. `growth/` here
 keeps only `check_app.mjs` + README.
 
 **Channel built in (copper-crew PR #3, merged 2026-12-17)**: `DEFAULT_CHANNEL
 = "@forcebuildyou"` in `copper_mkt.py` — no `CHANNEL=` and no mkt.json needed.
 A placeholder or empty `channel` in `~/.copper/mkt.json` is IGNORED → the
-default applies; a real handle still overrides it. Selftest **78 checks**.
+default applies; a real handle still overrides it. Selftest **79 checks**.
 
 **Portfolio ads (copper-crew PR #1)**: `PORTFOLIO` = 47 sites (from
 https://yules-force-folio.netlify.app, `PORTFOLIO_URL`). The channel poster
 `post` advertises the NEXT site per tick (walks all 47, wraps into a new tour;
-state in `~/.copper/growth.db` table `ads`; `--repeat` restarts). Old photo
-poster is now `python3 ~/copper/copper_mkt.py pic <folder>`. `/sites` lists
-every build (chunked <= 4096); `/crew` card + buttons, `/share` caption and
-`polish` description name the portfolio + today's featured build (per bot per
-day).
+state in `~/.copper/growth.db` table `ads`; `--repeat` restarts). `/sites`
+lists every build (chunked <= 4096); `/crew` card + buttons, `/share` caption
+and `polish` description name the portfolio + today's featured build (per bot
+per day).
+
+**Twin Studio promo DROPPED (copper-crew PR #4, `4df51e8`, 2026-12-17)** — the
+bots sell the 47-site portfolio + @forcebuildyou ONLY: no APP_URL, no "make
+your twin" line/button, no app_url override, no photo poster (`cmd_pic`,
+`tg_send_photo`, `posts`, `pic` CLI, `post <folder>` gone); `/share` carries
+the bot's `?start=` link. Selftest 79.
 
 Merged on main here: PR #3 binary-safe `find_token` · #4 refuse the
 `@yourchannel` placeholder · #5 `channel_chat_id()` · #7 split to copper-crew ·
@@ -60,9 +65,8 @@ swap of retired SDXL) is OPEN — separate thread, untouched.
   Stheno @Stheno_witchbot, Honey @Honey_dripbot, BiaBlush @Bia_blush_bot,
   Whisper @Whisper_dollbot); **moneybot + Versus DEAD** (Unauthorized).
 - Last `copper crew` output (2026-12-09): Exec 3292, Dopey 3543, Stheno 4432,
-  Honey 4724, BiaBlush 5096, Whisper 5735, Kleo bridge 6009.
-- Poster: old pid 32110 was the twin-studio script (gone after the pull). Old
-  + new share `~/.copper/post.pid` / `post.log`. Check before restart.
+  Honey 4724, BiaBlush 5096, Whisper 5735, Kleo bridge 6009. Poster pid file
+  `~/.copper/post.pid` / `post.log` — check before restart.
 - Never put angle-bracket placeholders in a paste block (12-14 paste ran
   `kill <pids from the warning>` literally → bash syntax error).
 
@@ -72,7 +76,7 @@ swap of retired SDXL) is OPEN — separate thread, untouched.
    `[ -d ~/copper-crew ] && git -C ~/copper-crew pull -q || git clone
    https://github.com/creativefactoryops-yules/copper-crew.git ~/copper-crew`
 2. `bash ~/copper-crew/copper-mkt-setup.sh` — installs module (`~/copper/`),
-   prints old-code pids, runs selftest (78). Channel: built-in @forcebuildyou.
+   prints old-code pids, runs selftest (79). Channel: built-in @forcebuildyou.
 3. Make the patch live: `kill` the pids setup named, then `copper crew`,
    `python3 ~/copper/copper_mkt.py polish`. Test `/crew` + `/sites` in a bot's
    Telegram chat.
