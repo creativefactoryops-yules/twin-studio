@@ -24,7 +24,7 @@ line 158 = https://t.me/forcebuildyou** (`@forcebuildyou` — "Yules's build
 log: bots, builds, and experiments from Creative Factory Studio. Shipped
 things only.") — the one open config is DONE; share captions carry it too.
 **Phone pack lives in the PUBLIC repo `creativefactoryops-yules/copper-crew`**
-— main **`4df51e8`** (2026-12-17): `copper_mkt.py`, `copper-mkt-setup.sh`,
+— main **`b4cae12`** (2026-12-17): `copper_mkt.py`, `copper-mkt-setup.sh`,
 `copper-mkt-post.sh` + README at repo root, path-independent. `growth/` here
 keeps only `check_app.mjs` + README.
 
